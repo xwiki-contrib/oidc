@@ -464,6 +464,93 @@ class OIDCClientConfigurationTest
     }
 
     @Test
+    void getHeaderTokenFromXWikiProperties()
+    {
+        assertFalse(this.configuration.isHeaderTokenEnabled());
+        assertEquals(OIDCClientConfiguration.DEFAULT_HEADERTOKEN_NAME, this.configuration.getHeaderTokenName());
+        assertNull(this.configuration.getHeaderTokenJWKSURI());
+        assertNull(this.configuration.getHeaderTokenIssuer());
+        assertEquals(List.of(), this.configuration.getHeaderTokenAudience());
+        assertEquals(List.of(), this.configuration.getHeaderTokenAlgorithms());
+        assertNull(this.configuration.getHeaderTokenUserIssuer());
+
+        this.sourceConfiguration.setProperty(OIDCClientConfiguration.PROP_HEADERTOKEN_ENABLED, true);
+        this.sourceConfiguration.setProperty(OIDCClientConfiguration.PROP_HEADERTOKEN_NAME, " X-Token ");
+        this.sourceConfiguration.setProperty(OIDCClientConfiguration.PROP_HEADERTOKEN_JWKSURI, "https://gateway/jwks");
+        this.sourceConfiguration.setProperty(OIDCClientConfiguration.PROP_HEADERTOKEN_ISSUER, "https://gateway");
+        this.sourceConfiguration.setProperty(OIDCClientConfiguration.PROP_HEADERTOKEN_AUDIENCE, List.of("a1", "a2"));
+        this.sourceConfiguration.setProperty(OIDCClientConfiguration.PROP_HEADERTOKEN_ALGORITHMS, List.of("RS256"));
+        this.sourceConfiguration.setProperty(OIDCClientConfiguration.PROP_HEADERTOKEN_USERISSUER, "https://idp");
+
+        assertTrue(this.configuration.isHeaderTokenEnabled());
+        assertEquals("X-Token", this.configuration.getHeaderTokenName());
+        assertEquals("https://gateway/jwks", this.configuration.getHeaderTokenJWKSURI());
+        assertEquals("https://gateway", this.configuration.getHeaderTokenIssuer());
+        assertEquals(List.of("a1", "a2"), this.configuration.getHeaderTokenAudience());
+        assertEquals(List.of("RS256"), this.configuration.getHeaderTokenAlgorithms());
+        assertEquals("https://idp", this.configuration.getHeaderTokenUserIssuer());
+    }
+
+    @Test
+    void getHeaderTokenFromWikiConfig() throws Exception
+    {
+        org.xwiki.contrib.oidc.auth.store.OIDCClientConfiguration wikiConfiguration = setUpWikiConfig();
+        when(this.converterManager.convert(same(Boolean.class), anyBoolean())).thenAnswer(i -> i.getArgument(1));
+
+        // Not set in the wiki: the xwiki.properties value is used
+        this.sourceConfiguration.setProperty(OIDCClientConfiguration.PROP_HEADERTOKEN_ENABLED, true);
+        this.sourceConfiguration.setProperty(OIDCClientConfiguration.PROP_HEADERTOKEN_ISSUER, "https://gateway");
+        when(wikiConfiguration.getHeaderTokenEnabled()).thenReturn(null);
+        when(wikiConfiguration.getHeaderTokenIssuer()).thenReturn("");
+
+        assertTrue(this.configuration.isHeaderTokenEnabled());
+        assertEquals("https://gateway", this.configuration.getHeaderTokenIssuer());
+
+        // Set in the wiki
+        when(wikiConfiguration.getHeaderTokenEnabled()).thenReturn(false);
+        when(wikiConfiguration.getHeaderTokenName()).thenReturn("X-Wiki-Token");
+        when(wikiConfiguration.getHeaderTokenJWKSURI()).thenReturn("https://wiki-gateway/jwks");
+        when(wikiConfiguration.getHeaderTokenIssuer()).thenReturn("https://wiki-gateway");
+        when(wikiConfiguration.getHeaderTokenAudience()).thenReturn(List.of("xwiki"));
+        when(wikiConfiguration.getHeaderTokenAlgorithms()).thenReturn(List.of("ES256", "RS256"));
+        when(wikiConfiguration.getHeaderTokenUserIssuer()).thenReturn("https://wiki-idp");
+
+        assertFalse(this.configuration.isHeaderTokenEnabled());
+        assertEquals("X-Wiki-Token", this.configuration.getHeaderTokenName());
+        assertEquals("https://wiki-gateway/jwks", this.configuration.getHeaderTokenJWKSURI());
+        assertEquals("https://wiki-gateway", this.configuration.getHeaderTokenIssuer());
+        assertEquals(List.of("xwiki"), this.configuration.getHeaderTokenAudience());
+        assertEquals(List.of("ES256", "RS256"), this.configuration.getHeaderTokenAlgorithms());
+        assertEquals("https://wiki-idp", this.configuration.getHeaderTokenUserIssuer());
+    }
+
+    @Test
+    void getHeaderTokenIgnoresSelectedConfiguration() throws Exception
+    {
+        org.xwiki.contrib.oidc.auth.store.OIDCClientConfiguration defaultConfiguration = setUpWikiConfig();
+        when(defaultConfiguration.getHeaderTokenIssuer()).thenReturn("https://gateway");
+        when(defaultConfiguration.getUserInfoRefreshRate()).thenReturn(1000);
+
+        // Another configuration, selected by the user (through the client configuration cookie, remembered in the
+        // session)
+        org.xwiki.contrib.oidc.auth.store.OIDCClientConfiguration selectedConfiguration =
+            mock(org.xwiki.contrib.oidc.auth.store.OIDCClientConfiguration.class);
+        when(this.oidcClientConfigurationStore.getOIDCClientConfiguration("selected"))
+            .thenReturn(selectedConfiguration);
+        when(selectedConfiguration.getHeaderTokenIssuer()).thenReturn("https://other-gateway");
+        when(selectedConfiguration.getUserInfoRefreshRate()).thenReturn(2000);
+        when(this.execution.getContext()).thenReturn(new ExecutionContext());
+        initializeHTTPSession();
+        this.configuration.setSessionAttribute(OIDCClientConfiguration.DEFAULT_CLIENT_CONFIGURATION_PROPERTY,
+            "selected");
+
+        // The other settings follow the selected configuration
+        assertEquals(2000, this.configuration.getUserInfoRefreshRate());
+        // Not the header token ones
+        assertEquals("https://gateway", this.configuration.getHeaderTokenIssuer());
+    }
+
+    @Test
     void getUserInfoRefreshRateFromWikiConfig() throws Exception
     {
         org.xwiki.contrib.oidc.auth.store.OIDCClientConfiguration wikiConfiguration = setUpWikiConfig();

@@ -36,20 +36,28 @@ import org.xwiki.test.annotation.AfterComponent;
 import org.xwiki.test.junit5.mockito.InjectMockComponents;
 import org.xwiki.test.junit5.mockito.MockComponent;
 
+import com.xpn.xwiki.XWikiContext;
 import com.xpn.xwiki.test.MockitoOldcore;
 import com.xpn.xwiki.test.junit5.mockito.InjectMockitoOldcore;
 import com.xpn.xwiki.test.junit5.mockito.OldcoreTest;
 import com.xpn.xwiki.test.reference.ReferenceComponentList;
+import com.xpn.xwiki.user.api.XWikiUser;
 import com.xpn.xwiki.user.impl.xwiki.MyFormAuthenticator;
 import com.xpn.xwiki.user.impl.xwiki.XWikiAuthenticator;
+import com.xpn.xwiki.web.XWikiRequest;
+import com.xpn.xwiki.web.XWikiResponse;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -76,6 +84,9 @@ class OIDCAuthServiceTest
 
     @MockComponent
     private ScriptContextManager scriptContextManager;
+
+    @MockComponent
+    private OIDCHeaderTokenAuthenticator headerTokenAuthenticator;
 
     @InjectMockitoOldcore
     private MockitoOldcore oldcore;
@@ -165,5 +176,65 @@ class OIDCAuthServiceTest
         this.oldcore.getXWikiContext().setWikiId("otherwiki");
 
         assertNotSame(authenticator, this.authService.getAuthenticator(this.oldcore.getXWikiContext()));
+    }
+
+    @Test
+    void checkAuthFromHeaderToken() throws Exception
+    {
+        XWikiContext xcontext = this.oldcore.getXWikiContext();
+        XWikiRequest request = mock(XWikiRequest.class);
+        xcontext.setRequest(request);
+        xcontext.setAction("view");
+        when(this.configuration.isHeaderTokenEnabled()).thenReturn(true);
+        when(this.headerTokenAuthenticator.getToken(request)).thenReturn("token");
+        XWikiUser user = new XWikiUser("xwiki:XWiki.user1");
+        when(this.headerTokenAuthenticator.authenticate("token", xcontext)).thenReturn(user);
+
+        assertSame(user, this.authService.checkAuth(xcontext));
+
+        // The token alone decides who the user is: no session based authentication
+        verify(this.users, never()).checkUpdateUserInfo();
+        verify(this.configuration, never()).isSkipped();
+    }
+
+    @Test
+    void checkAuthFromRejectedHeaderToken() throws Exception
+    {
+        XWikiContext xcontext = this.oldcore.getXWikiContext();
+        XWikiRequest request = mock(XWikiRequest.class);
+        xcontext.setRequest(request);
+        xcontext.setAction("view");
+        when(this.configuration.isHeaderTokenEnabled()).thenReturn(true);
+        when(this.headerTokenAuthenticator.getToken(request)).thenReturn("token");
+        when(this.headerTokenAuthenticator.authenticate("token", xcontext))
+            .thenThrow(new OIDCHeaderTokenRejectedException("Expired JWT", null));
+        XWikiResponse response = mock(XWikiResponse.class);
+        xcontext.setResponse(response);
+
+        // Guest, whatever the session contains
+        assertNull(this.authService.checkAuth(xcontext));
+        verify(this.configuration, never()).isSkipped();
+
+        // The client is told to get a new token, without the reason
+        verify(response).setStatus(401);
+        verify(response).setHeader("WWW-Authenticate", "Bearer error=\"invalid_token\"");
+    }
+
+    @Test
+    void checkAuthWhenHeaderTokenCannotBeValidated() throws Exception
+    {
+        XWikiContext xcontext = this.oldcore.getXWikiContext();
+        XWikiRequest request = mock(XWikiRequest.class);
+        xcontext.setRequest(request);
+        xcontext.setAction("view");
+        when(this.configuration.isHeaderTokenEnabled()).thenReturn(true);
+        when(this.headerTokenAuthenticator.getToken(request)).thenReturn("token");
+        XWikiResponse response = mock(XWikiResponse.class);
+        xcontext.setResponse(response);
+
+        // Configuration problem or user not allowed: guest, but the token is not the problem
+        assertNull(this.authService.checkAuth(xcontext));
+        verify(response, never()).setStatus(anyInt());
+        verify(response, never()).setHeader(any(), any());
     }
 }
