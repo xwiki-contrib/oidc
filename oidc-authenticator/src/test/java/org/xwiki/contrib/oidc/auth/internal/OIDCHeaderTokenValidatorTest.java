@@ -1,0 +1,296 @@
+/*
+ * See the NOTICE file distributed with this work for additional
+ * information regarding copyright ownership.
+ *
+ * This is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU Lesser General Public License as
+ * published by the Free Software Foundation; either version 2.1 of
+ * the License, or (at your option) any later version.
+ *
+ * This software is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public
+ * License along with this software; if not, write to the Free
+ * Software Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA
+ * 02110-1301 USA, or see the FSF site: http://www.fsf.org.
+ */
+package org.xwiki.contrib.oidc.auth.internal;
+
+import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.Date;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.xwiki.test.junit5.mockito.ComponentTest;
+import org.xwiki.test.junit5.mockito.InjectMockComponents;
+import org.xwiki.test.junit5.mockito.MockComponent;
+
+import com.nimbusds.jose.JOSEException;
+import com.nimbusds.jose.JOSEObjectType;
+import com.nimbusds.jose.JWSAlgorithm;
+import com.nimbusds.jose.JWSHeader;
+import com.nimbusds.jose.KeySourceException;
+import com.nimbusds.jose.crypto.MACSigner;
+import com.nimbusds.jose.crypto.RSASSASigner;
+import com.nimbusds.jose.jwk.JWKSet;
+import com.nimbusds.jose.jwk.RSAKey;
+import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
+import com.nimbusds.jose.proc.BadJOSEException;
+import com.nimbusds.jwt.JWTClaimsSet;
+import com.nimbusds.jwt.SignedJWT;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.when;
+
+/**
+ * Validate {@link OIDCHeaderTokenValidator}.
+ *
+ * @version $Id$
+ */
+@ComponentTest
+class OIDCHeaderTokenValidatorTest
+{
+    private static final String ISSUER = "https://gateway.example.com";
+
+    private static final String SUBJECT = "user1";
+
+    private static final JOSEObjectType AT_JWT = new JOSEObjectType("at+jwt");
+
+    @TempDir
+    private File tmpDir;
+
+    @MockComponent
+    private OIDCClientConfiguration configuration;
+
+    @InjectMockComponents
+    private OIDCHeaderTokenValidator validator;
+
+    private RSAKey key;
+
+    @BeforeEach
+    void beforeEach() throws Exception
+    {
+        this.key = new RSAKeyGenerator(2048).keyID("key1").generate();
+
+        File jwksFile = new File(this.tmpDir, "jwks.json");
+        Files.write(jwksFile.toPath(),
+            new JWKSet(this.key.toPublicJWK()).toString().getBytes(StandardCharsets.UTF_8));
+
+        when(this.configuration.getHeaderTokenJWKSURI()).thenReturn(jwksFile.toURI().toString());
+        when(this.configuration.getHeaderTokenIssuer()).thenReturn(ISSUER);
+        when(this.configuration.getHeaderTokenAudience()).thenReturn(Collections.singletonList("xwiki"));
+        when(this.configuration.getHeaderTokenAlgorithms()).thenReturn(Collections.emptyList());
+        when(this.configuration.getHTTPConnectTimeout()).thenReturn(1000);
+        when(this.configuration.getHTTPReadTimeout()).thenReturn(1000);
+    }
+
+    private JWTClaimsSet.Builder claims()
+    {
+        return new JWTClaimsSet.Builder().issuer(ISSUER).subject(SUBJECT).audience("xwiki")
+            .expirationTime(new Date(System.currentTimeMillis() + 60000)).claim("email", "user1@example.com");
+    }
+
+    private String sign(JWTClaimsSet claims, RSAKey signingKey, JOSEObjectType type) throws JOSEException
+    {
+        SignedJWT jwt = new SignedJWT(
+            new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(signingKey.getKeyID()).type(type).build(), claims);
+        jwt.sign(new RSASSASigner(signingKey));
+
+        return jwt.serialize();
+    }
+
+    private String sign(JWTClaimsSet claims) throws JOSEException
+    {
+        return sign(claims, this.key, AT_JWT);
+    }
+
+    @Test
+    void validate() throws Exception
+    {
+        when(this.configuration.getHeaderTokenAudience()).thenReturn(Arrays.asList("other", "xwiki"));
+
+        JWTClaimsSet claims = this.validator.validate(sign(claims().build()));
+
+        assertEquals(ISSUER, claims.getIssuer());
+        assertEquals(SUBJECT, claims.getSubject());
+        assertEquals("user1@example.com", claims.getStringClaim("email"));
+    }
+
+    @Test
+    void validateAccessTokenMediaType() throws Exception
+    {
+        JWTClaimsSet claims =
+            this.validator.validate(sign(claims().build(), this.key, new JOSEObjectType("application/at+jwt")));
+
+        assertEquals(SUBJECT, claims.getSubject());
+    }
+
+    @Test
+    void validateGenericJWT() throws Exception
+    {
+        // For example an ID token
+        String token = sign(claims().build(), this.key, JOSEObjectType.JWT);
+
+        assertThrows(BadJOSEException.class, () -> this.validator.validate(token));
+    }
+
+    @Test
+    void validateUntypedJWT() throws Exception
+    {
+        String token = sign(claims().build(), this.key, null);
+
+        assertThrows(BadJOSEException.class, () -> this.validator.validate(token));
+    }
+
+    @Test
+    void validateWithUnknownKey() throws Exception
+    {
+        RSAKey otherKey = new RSAKeyGenerator(2048).keyID("key1").generate();
+        String token = sign(claims().build(), otherKey, AT_JWT);
+
+        assertThrows(BadJOSEException.class, () -> this.validator.validate(token));
+    }
+
+    @Test
+    void validateWithUnexpectedIssuer() throws Exception
+    {
+        when(this.configuration.getHeaderTokenIssuer()).thenReturn("https://other.example.com");
+
+        String token = sign(claims().build());
+
+        assertThrows(BadJOSEException.class, () -> this.validator.validate(token));
+    }
+
+    @Test
+    void validateWithUnexpectedAudience() throws Exception
+    {
+        when(this.configuration.getHeaderTokenAudience()).thenReturn(Collections.singletonList("other"));
+
+        String token = sign(claims().build());
+
+        assertThrows(BadJOSEException.class, () -> this.validator.validate(token));
+    }
+
+    @Test
+    void validateExpired() throws Exception
+    {
+        String token = sign(claims().expirationTime(new Date(System.currentTimeMillis() - 600000)).build());
+
+        assertThrows(BadJOSEException.class, () -> this.validator.validate(token));
+    }
+
+    @Test
+    void validateWithoutExpiration() throws Exception
+    {
+        String token = sign(claims().expirationTime(null).build());
+
+        assertThrows(BadJOSEException.class, () -> this.validator.validate(token));
+    }
+
+    @Test
+    void validateWithoutSubject() throws Exception
+    {
+        String token = sign(claims().subject(null).build());
+
+        assertThrows(BadJOSEException.class, () -> this.validator.validate(token));
+    }
+
+    @Test
+    void validateWithNotAcceptedAlgorithm() throws Exception
+    {
+        when(this.configuration.getHeaderTokenAlgorithms()).thenReturn(Collections.singletonList("ES256"));
+
+        String token = sign(claims().build());
+
+        assertThrows(BadJOSEException.class, () -> this.validator.validate(token));
+    }
+
+    @Test
+    void validateWithHMACAlgorithm() throws Exception
+    {
+        when(this.configuration.getHeaderTokenAlgorithms()).thenReturn(Collections.singletonList("HS256"));
+
+        SignedJWT jwt = new SignedJWT(new JWSHeader(JWSAlgorithm.HS256), claims().build());
+        jwt.sign(new MACSigner(new byte[32]));
+        String token = jwt.serialize();
+
+        JOSEException exception = assertThrows(JOSEException.class, () -> this.validator.validate(token));
+        assertEquals("The HMAC algorithm [HS256] is not supported, the token must be signed with an asymmetric"
+            + " algorithm", exception.getMessage());
+    }
+
+    @Test
+    void validateWithoutJWKSURI() throws Exception
+    {
+        when(this.configuration.getHeaderTokenJWKSURI()).thenReturn(null);
+
+        String token = sign(claims().build());
+
+        JOSEException exception = assertThrows(JOSEException.class, () -> this.validator.validate(token));
+        assertEquals("No JSON Web Key Set URI is configured (property [oidc.headerToken.jwksURI])",
+            exception.getMessage());
+    }
+
+    @Test
+    void validateWithoutIssuer() throws Exception
+    {
+        when(this.configuration.getHeaderTokenIssuer()).thenReturn(null);
+
+        String token = sign(claims().build());
+
+        JOSEException exception = assertThrows(JOSEException.class, () -> this.validator.validate(token));
+        assertEquals("No expected issuer is configured (property [oidc.headerToken.issuer])", exception.getMessage());
+    }
+
+    @Test
+    void validateWithoutAudience() throws Exception
+    {
+        when(this.configuration.getHeaderTokenAudience()).thenReturn(Collections.emptyList());
+
+        String token = sign(claims().build());
+
+        JOSEException exception = assertThrows(JOSEException.class, () -> this.validator.validate(token));
+        assertEquals("No accepted audience is configured (property [oidc.headerToken.audience])",
+            exception.getMessage());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "http://keys.example.com/jwks.json", "http://localhost.example.com/jwks.json",
+        "http://127.0.0.1.example.com/jwks.json", "ftp://keys.example.com/jwks.json" })
+    void validateWithInsecureJWKSURI(String jwksURI) throws Exception
+    {
+        when(this.configuration.getHeaderTokenJWKSURI()).thenReturn(jwksURI);
+
+        String token = sign(claims().build());
+
+        JOSEException exception = assertThrows(JOSEException.class, () -> this.validator.validate(token));
+        assertEquals("The JSON Web Key Set URI [" + jwksURI + "] must use HTTPS (HTTP is only accepted for localhost)",
+            exception.getMessage());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "http://localhost:1/jwks.json", "http://LOCALHOST:1/jwks.json",
+        "http://127.0.0.1:1/jwks.json", "http://[::1]:1/jwks.json" })
+    void validateWithLocalHTTPJWKSURI(String jwksURI) throws Exception
+    {
+        when(this.configuration.getHeaderTokenJWKSURI()).thenReturn(jwksURI);
+
+        String token = sign(claims().build());
+
+        // Accepted, then failing to retrieve the keys since nothing listens on that port
+        KeySourceException exception = assertThrows(KeySourceException.class, () -> this.validator.validate(token));
+        assertTrue(exception.getMessage().startsWith("Couldn't retrieve JWK set from URL"), exception.getMessage());
+    }
+}
