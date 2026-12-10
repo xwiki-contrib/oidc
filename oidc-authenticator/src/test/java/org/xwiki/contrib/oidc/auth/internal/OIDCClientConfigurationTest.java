@@ -277,6 +277,16 @@ class OIDCClientConfigurationTest
     }
 
     @Test
+    void isAskProviderEnabled()
+    {
+        assertFalse(this.configuration.isAskProviderEnabled());
+
+        this.sourceConfiguration.setProperty(OIDCClientConfiguration.PROP_ASKPROVIDER, "true");
+
+        assertTrue(this.configuration.isAskProviderEnabled());
+    }
+
+    @Test
     void getUserInfoOIDCEndpoint() throws URISyntaxException, GeneralException, IOException
     {
         assertNull(this.configuration.getUserInfoOIDCEndpoint());

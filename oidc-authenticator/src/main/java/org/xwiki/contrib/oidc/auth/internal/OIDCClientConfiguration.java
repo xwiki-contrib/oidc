@@ -210,6 +210,14 @@ public class OIDCClientConfiguration extends OIDCConfiguration
      */
     public static final String PROP_PROVIDER = "oidc.provider";
 
+    /**
+     * Whether the user is asked which provider to use when neither the provider nor the authorization endpoint is
+     * configured ({@code false} by default). The user can then pick any provider, so this is only meant for tests.
+     *
+     * @since 2.32.0
+     */
+    public static final String PROP_ASKPROVIDER = "oidc.askProvider";
+
     public static final String PROP_USER_NAMEFORMATER = "oidc.user.nameFormater";
 
     /**
@@ -1434,6 +1442,19 @@ public class OIDCClientConfiguration extends OIDCConfiguration
         }
 
         return false;
+    }
+
+    /**
+     * Indicates whether the user is asked which provider to use when neither the provider nor the authorization
+     * endpoint is configured.
+     *
+     * @return {@code true} if the user is asked for the provider, {@code false} (the default) to skip the OpenID
+     *         Connect authentication instead
+     * @since 2.32.0
+     */
+    public boolean isAskProviderEnabled()
+    {
+        return getProperty(PROP_ASKPROVIDER, false);
     }
 
     public boolean isTryLocalEnabled()
