@@ -116,6 +116,8 @@ public class OIDCTest extends AbstractTest
         getUtil().setPropertyInXWikiPreferences("oidc.clientid", "String", "");
         getUtil().setPropertyInXWikiPreferences("oidc.secret", "String", "");
         getUtil().setPropertyInXWikiPreferences("oidc.createUser", "String", "true");
+        getUtil().setPropertyInXWikiPreferences("oidc.userinfoclaims", "String", "");
+        getUtil().setPropertyInXWikiPreferences("oidc.groups.allowed", "String", "");
 
         // Logout
         logout();
@@ -428,6 +430,37 @@ public class OIDCTest extends AbstractTest
         // Restore the configuration
         getUtil().loginAsSuperAdmin();
         getUtil().setPropertyInXWikiPreferences("oidc.createUser", "String", "true");
+        logout();
+
+        /////////////////////////////////////////////////////////////
+        // User not member of the allowed groups
+
+        // Only allow a group the provider user is not a member of. The provider only sends the groups when they are
+        // explicitly requested, so the user is refused only if the configured user info claims are taken into account.
+        getUtil().loginAsSuperAdmin();
+        getUtil().setPropertyInXWikiPreferences("oidc.userinfoclaims", "String", "xwiki_groups");
+        getUtil().setPropertyInXWikiPreferences("oidc.groups.allowed", "String", "XWiki.OIDCAllowedGroup");
+        logout();
+
+        // Login on the client
+        gotToLogin(0);
+        providerPage = new OIDCClientProviderPage();
+        providerPage.setProvider(getURL(1, "/oidc"));
+        providerPage.clickAuthenticate();
+
+        // The user is still authenticated on the provider side (a refused login does not log out of the provider), so
+        // the provider sends back to the client right away, and the login is refused
+        notAllowedPage = new OIDCClientNotAllowedPage();
+        assertEquals("Access denied", notAllowedPage.getTitle());
+
+        // Make sure we are not logged in
+        gotoHome(0);
+        assertNull(getCurrentUserReference());
+
+        // Restore the configuration
+        getUtil().loginAsSuperAdmin();
+        getUtil().setPropertyInXWikiPreferences("oidc.userinfoclaims", "String", "");
+        getUtil().setPropertyInXWikiPreferences("oidc.groups.allowed", "String", "");
         logout();
 
         // TODO: Add support on provider side to automatically catch standard logout and send a backchannel logout to
