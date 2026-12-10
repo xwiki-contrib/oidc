@@ -201,6 +201,15 @@ public class OIDCAuthService extends XWikiAuthServiceImpl implements XWikiAuthSe
         // Check endpoints
         Endpoint endpoint = this.configuration.getAuthorizationOIDCEndpoint();
 
+        // The user can pick any provider when asked for it, so it's only done when explicitly enabled
+        if (endpoint == null && !this.configuration.isAskProviderEnabled()) {
+            LOGGER.warn("No OpenID Connect provider or authorization endpoint is configured, skipping the OpenID Connect"
+                + " authentication. Set [{}] to true to ask the user for the provider (only meant for tests).",
+                OIDCClientConfiguration.PROP_ASKPROVIDER);
+
+            return;
+        }
+
         // Save the request to not loose sent content
         String savedRequestId = handleSavedRequest(context);
 
@@ -310,9 +319,10 @@ public class OIDCAuthService extends XWikiAuthServiceImpl implements XWikiAuthSe
         this.configuration.setSuccessRedirectURI(URI.create(createSuccessRedirectURI(savedRequestId, context)));
 
         // Remember the provider when it's provided by the request (which is only allowed when it's not configured
-        // already). Unless the authorization endpoint is configured, in which case the provider is not needed and
-        // should not be provided by the user.
-        if (this.configuration.getProvider() == null && this.configuration.getAuthorizationOIDCEndpoint() == null) {
+        // already and asking the user for it is enabled). Unless the authorization endpoint is configured, in which
+        // case the provider is not needed and should not be provided by the user.
+        if (this.configuration.getProvider() == null && this.configuration.getAuthorizationOIDCEndpoint() == null
+            && this.configuration.isAskProviderEnabled()) {
             maybeStoreRequestParameterInSession(request, OIDCClientConfiguration.PROP_PROVIDER);
         }
 
