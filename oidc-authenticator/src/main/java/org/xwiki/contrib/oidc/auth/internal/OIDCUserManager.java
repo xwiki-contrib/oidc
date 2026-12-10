@@ -469,7 +469,7 @@ public class OIDCUserManager
                     this.logger.debug("User is not allowed");
 
                     // Allowed groups have priority over forbidden groups
-                    throw new OIDCProviderException(
+                    throw new OIDCUserNotAllowedException(
                         "The user is not allowed to authenticate because it's not a member of the following groups: "
                             + allowedGroups);
                 }
@@ -487,7 +487,7 @@ public class OIDCUserManager
                 if (CollectionUtils.containsAny(providerGroups, forbiddenGroups)) {
                     this.logger.debug("User is not allowed");
 
-                    throw new OIDCProviderException(
+                    throw new OIDCUserNotAllowedException(
                         "The user is not allowed to authenticate because it's a member of one of the following groups: "
                             + forbiddenGroups);
                 }
@@ -559,7 +559,7 @@ public class OIDCUserManager
         XWikiDocument modifiableDocument;
         if (userDocument == null) {
             if (!this.configuration.isCreateUser()) {
-                throw new OIDCProviderException(
+                throw new OIDCUserNotAllowedException(
                     "The user is not allowed to authenticate because it does not have an existing account"
                         + " and automatic user creation is disabled");
             }

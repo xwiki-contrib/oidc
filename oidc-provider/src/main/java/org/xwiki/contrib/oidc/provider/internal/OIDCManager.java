@@ -410,9 +410,23 @@ public class OIDCManager implements Initializable, JWKSetSource<SecurityContext>
      */
     public Response executeTemplate(String templateName) throws Exception
     {
+        return executeTemplate(templateName, HTTPResponse.SC_OK);
+    }
+
+    /**
+     * Run a template and generate a HTML content response.
+     * 
+     * @param templateName the name of the template
+     * @param statusCode the HTTP status code of the response
+     * @return the HTML content response
+     * @throws Exception when failing to execute the template
+     * @since 2.32.0
+     */
+    public Response executeTemplate(String templateName, int statusCode) throws Exception
+    {
         String html = this.templates.render(templateName);
 
-        return new ContentResponse(ContentResponse.CONTENTTYPE_HTML, html, HTTPResponse.SC_OK);
+        return new ContentResponse(ContentResponse.CONTENTTYPE_HTML, html, statusCode);
     }
 
     public void executeTemplate(String templateName, HttpServletResponse servletResponse) throws Exception
