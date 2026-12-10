@@ -31,6 +31,7 @@ import org.xwiki.contrib.oidc.provider.internal.store.BaseObjectOIDCClient;
 import org.xwiki.contrib.oidc.provider.internal.store.OIDCProviderClientsInitializer;
 import org.xwiki.contrib.oidc.test.po.OIDCAdministrationSectionPage;
 import org.xwiki.contrib.oidc.test.po.OIDCApplicationsUserProfilePage;
+import org.xwiki.contrib.oidc.test.po.OIDCClientNotAllowedPage;
 import org.xwiki.contrib.oidc.test.po.OIDCClientProviderPage;
 import org.xwiki.contrib.oidc.test.po.OIDCProviderConsentPage;
 import org.xwiki.model.reference.LocalDocumentReference;
@@ -114,6 +115,7 @@ public class OIDCTest extends AbstractTest
         // Reset client authentication configuration
         getUtil().setPropertyInXWikiPreferences("oidc.clientid", "String", "");
         getUtil().setPropertyInXWikiPreferences("oidc.secret", "String", "");
+        getUtil().setPropertyInXWikiPreferences("oidc.createUser", "String", "true");
 
         // Logout
         logout();
@@ -395,6 +397,37 @@ public class OIDCTest extends AbstractTest
         // Restore the standard authenticator
         loginClient();
         getUtil().setPropertyInXWikiPreferences("oidc.tryLocal", "String", "true");
+        logout();
+
+        /////////////////////////////////////////////////////////////
+        // User not allowed to log in
+
+        // Remove the client user and disable the automatic user creation
+        getUtil().loginAsSuperAdmin();
+        getUtil().rest().delete(CLIENT_USER_REFERENCE);
+        getUtil().setPropertyInXWikiPreferences("oidc.createUser", "String", "false");
+        logout();
+
+        // Login on the client
+        gotToLogin(0);
+        providerPage = new OIDCClientProviderPage();
+        providerPage.setProvider(getURL(1, "/oidc"));
+        providerPage.clickAuthenticate();
+        loginPage = new LoginPage();
+        loginPage.loginAs("provideruser", "providerpassword");
+
+        // The user is told the login is refused, instead of getting a technical error
+        OIDCClientNotAllowedPage notAllowedPage = new OIDCClientNotAllowedPage();
+        assertEquals("Access denied", notAllowedPage.getTitle());
+        assertEquals("You are not allowed to log in to this wiki.", notAllowedPage.getMessage());
+
+        // Make sure we are not logged in
+        gotoHome(0);
+        assertNull(getCurrentUserReference());
+
+        // Restore the configuration
+        getUtil().loginAsSuperAdmin();
+        getUtil().setPropertyInXWikiPreferences("oidc.createUser", "String", "true");
         logout();
 
         // TODO: Add support on provider side to automatically catch standard logout and send a backchannel logout to
