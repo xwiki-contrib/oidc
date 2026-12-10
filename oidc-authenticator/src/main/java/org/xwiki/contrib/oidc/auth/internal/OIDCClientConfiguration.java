@@ -467,14 +467,15 @@ public class OIDCClientConfiguration extends OIDCConfiguration
     public static final String PROP_HEADERTOKEN_ENABLED = PROPPREFIX_HEADERTOKEN + "enabled";
 
     /**
-     * The name of the HTTP header containing the token.
+     * The name of the HTTP header containing the token, when it's set by a gateway in a header of its own. When not
+     * set, the token is read from the standard {@code Authorization: Bearer <token>} header (RFC 6750, OAuth 2.1).
      *
      * @since 2.32.0
      */
     public static final String PROP_HEADERTOKEN_NAME = PROPPREFIX_HEADERTOKEN + "name";
 
     /**
-     * The default name of the HTTP header containing the token.
+     * The name of the HTTP header containing the token when {@link #PROP_HEADERTOKEN_NAME} is not set.
      *
      * @since 2.32.0
      */
@@ -1615,14 +1616,13 @@ public class OIDCClientConfiguration extends OIDCConfiguration
     }
 
     /**
-     * @return the name of the HTTP header containing the token
+     * @return the configured name of the HTTP header containing the token, or {@code null} if none is configured, in
+     *     which case the token is expected in the standard {@code Authorization: Bearer <token>} header
      * @since 2.32.0
      */
     public String getHeaderTokenName()
     {
-        String name = getHeaderTokenProperty(PROP_HEADERTOKEN_NAME, String.class);
-
-        return StringUtils.isBlank(name) ? DEFAULT_HEADERTOKEN_NAME : name.trim();
+        return StringUtils.trimToNull(getHeaderTokenProperty(PROP_HEADERTOKEN_NAME, String.class));
     }
 
     /**

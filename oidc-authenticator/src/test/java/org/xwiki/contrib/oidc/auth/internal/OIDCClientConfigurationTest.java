@@ -467,7 +467,7 @@ class OIDCClientConfigurationTest
     void getHeaderTokenFromXWikiProperties()
     {
         assertFalse(this.configuration.isHeaderTokenEnabled());
-        assertEquals(OIDCClientConfiguration.DEFAULT_HEADERTOKEN_NAME, this.configuration.getHeaderTokenName());
+        assertNull(this.configuration.getHeaderTokenName());
         assertNull(this.configuration.getHeaderTokenJWKSURI());
         assertNull(this.configuration.getHeaderTokenIssuer());
         assertEquals(List.of(), this.configuration.getHeaderTokenAudience());

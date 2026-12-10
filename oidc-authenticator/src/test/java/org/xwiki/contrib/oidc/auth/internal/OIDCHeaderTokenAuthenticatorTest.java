@@ -66,6 +66,8 @@ class OIDCHeaderTokenAuthenticatorTest
 {
     private static final String HEADER = "X-Gateway-Token";
 
+    private static final String AUTHORIZATION = "Authorization";
+
     private static final String ISSUER = "https://gateway.example.com";
 
     @RegisterExtension
@@ -119,25 +121,56 @@ class OIDCHeaderTokenAuthenticatorTest
         return principal;
     }
 
-    private String getToken(String headerValue)
+    private String getToken(String headerName, String headerValue)
     {
         HttpServletRequest request = mock(HttpServletRequest.class);
-        when(request.getHeader(HEADER)).thenReturn(headerValue);
+        when(request.getHeader(headerName)).thenReturn(headerValue);
 
         return this.authenticator.getToken(request);
     }
 
     @Test
-    void getToken()
+    void getTokenFromConfiguredHeader()
     {
-        assertEquals("token", getToken("Bearer token"));
-        assertEquals("token", getToken("bearer  token "));
-        assertEquals("token", getToken("token"));
+        // A gateway was explicitly configured: the token can be set with or without a scheme
+        assertEquals("token", getToken(HEADER, "Bearer token"));
+        assertEquals("token", getToken(HEADER, "bearer  token "));
+        assertEquals("token", getToken(HEADER, "token"));
 
         // Not a token
-        assertNull(getToken("Basic dXNlcjpwYXNzd29yZA=="));
-        assertNull(getToken(" "));
-        assertNull(getToken(null));
+        assertNull(getToken(HEADER, "Basic dXNlcjpwYXNzd29yZA=="));
+        assertNull(getToken(HEADER, " "));
+        assertNull(getToken(HEADER, null));
+    }
+
+    @Test
+    void getTokenFromConfiguredAuthorizationHeader()
+    {
+        when(this.configuration.getHeaderTokenName()).thenReturn(AUTHORIZATION);
+
+        // Configuring the Authorization header explicitly is a gateway integration too
+        assertEquals("token", getToken(AUTHORIZATION, "Bearer token"));
+        assertEquals("token", getToken(AUTHORIZATION, "token"));
+        assertNull(getToken(AUTHORIZATION, "Basic dXNlcjpwYXNzd29yZA=="));
+    }
+
+    @Test
+    void getTokenFromStandardAuthorizationHeader()
+    {
+        when(this.configuration.getHeaderTokenName()).thenReturn(null);
+
+        // No header configured: only the standard "Authorization: Bearer <token>" (RFC 6750 §2.1)
+        assertEquals("token", getToken(AUTHORIZATION, "Bearer token"));
+        assertEquals("token", getToken(AUTHORIZATION, "bearer  token "));
+
+        // No scheme, or not a token
+        assertNull(getToken(AUTHORIZATION, "token"));
+        assertNull(getToken(AUTHORIZATION, "Basic dXNlcjpwYXNzd29yZA=="));
+        assertNull(getToken(AUTHORIZATION, "Bearer "));
+        assertNull(getToken(AUTHORIZATION, null));
+
+        // Another header is not read
+        assertNull(getToken(HEADER, "Bearer token"));
     }
 
     @Test

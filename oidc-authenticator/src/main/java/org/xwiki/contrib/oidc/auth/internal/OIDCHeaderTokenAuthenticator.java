@@ -124,12 +124,22 @@ public class OIDCHeaderTokenAuthenticator
     }
 
     /**
+     * Get the token from the current request.
+     * <p>
+     * When no header name is configured, the token is read as specified by OAuth 2.1 (RFC 6750 §2.1): from the
+     * {@code Authorization} header, with the {@code Bearer} scheme only (any other scheme, such as {@code Basic}, is
+     * ignored). When a header name is configured (even {@code Authorization}), a gateway was explicitly set up to put
+     * the token in it, so the token is accepted with or without the {@code Bearer} scheme.
+     *
      * @param request the current request
-     * @return the token found in the configured HTTP header, or {@code null} if there is none
+     * @return the token found in the HTTP header, or {@code null} if there is none
      */
     public String getToken(HttpServletRequest request)
     {
-        String value = StringUtils.trimToNull(request.getHeader(this.configuration.getHeaderTokenName()));
+        String configuredName = this.configuration.getHeaderTokenName();
+        String headerName = getHeaderName();
+
+        String value = StringUtils.trimToNull(request.getHeader(headerName));
         if (value == null) {
             return null;
         }
@@ -139,8 +149,8 @@ public class OIDCHeaderTokenAuthenticator
         int index = value.indexOf(' ');
         if (index != -1) {
             if (!value.substring(0, index).equalsIgnoreCase(BEARER_SCHEME)) {
-                this.logger.debug("Ignoring the HTTP header [{}] since its scheme is not [{}]",
-                    this.configuration.getHeaderTokenName(), BEARER_SCHEME);
+                this.logger.debug("Ignoring the HTTP header [{}] since its scheme is not [{}]", headerName,
+                    BEARER_SCHEME);
 
                 return null;
             }
@@ -148,7 +158,23 @@ public class OIDCHeaderTokenAuthenticator
             return StringUtils.trimToNull(value.substring(index + 1));
         }
 
+        // The standard Authorization header requires an authentication scheme (RFC 9110 §11.6.2): only a header
+        // configured for a gateway can contain the token alone
+        if (configuredName == null) {
+            this.logger.debug("Ignoring the HTTP header [{}] since it has no [{}] scheme", headerName,
+                BEARER_SCHEME);
+
+            return null;
+        }
+
         return value;
+    }
+
+    private String getHeaderName()
+    {
+        String name = this.configuration.getHeaderTokenName();
+
+        return name != null ? name : OIDCClientConfiguration.DEFAULT_HEADERTOKEN_NAME;
     }
 
     /**
@@ -171,7 +197,7 @@ public class OIDCHeaderTokenAuthenticator
             // fill the log with it
             String cause = ExceptionUtils.getRootCauseMessage(e);
             this.logger.debug("Rejected the token found in the HTTP header [{}]: {}",
-                this.configuration.getHeaderTokenName(), cause);
+                getHeaderName(), cause);
 
             throw new OIDCHeaderTokenRejectedException(cause, e);
         } catch (Exception e) {
@@ -235,7 +261,7 @@ public class OIDCHeaderTokenAuthenticator
         } catch (Exception e) {
             // For example a user who is not allowed anymore (after being added to a forbidden group)
             this.logger.warn("Failed to authenticate the user from the token found in the HTTP header [{}]: {}",
-                this.configuration.getHeaderTokenName(), ExceptionUtils.getRootCauseMessage(e));
+                getHeaderName(), ExceptionUtils.getRootCauseMessage(e));
             this.logger.debug("Full stack trace: ", e);
 
             return null;
@@ -269,9 +295,9 @@ public class OIDCHeaderTokenAuthenticator
             this.loggedErrors.clear();
         }
         if (this.loggedErrors.add(cause)) {
-            this.logger.warn(message, this.configuration.getHeaderTokenName(), cause);
+            this.logger.warn(message, getHeaderName(), cause);
         } else {
-            this.logger.debug(message, this.configuration.getHeaderTokenName(), cause);
+            this.logger.debug(message, getHeaderName(), cause);
         }
     }
 }
