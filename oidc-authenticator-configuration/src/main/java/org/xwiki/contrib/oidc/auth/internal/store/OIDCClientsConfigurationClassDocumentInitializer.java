@@ -73,42 +73,42 @@ public class OIDCClientsConfigurationClassDocumentInitializer extends AbstractMa
      *
      * @since 2.32.0
      */
-    public static final String FIELD_HEADER_TOKEN_ENABLED = "headerTokenEnabled";
+    public static final String FIELD_EXTERNAL_TOKEN_ENABLED = "externalTokenEnabled";
 
     /**
      * The name of the property containing the name of the HTTP header containing the token.
      *
      * @since 2.32.0
      */
-    public static final String FIELD_HEADER_TOKEN_NAME = "headerTokenName";
+    public static final String FIELD_EXTERNAL_TOKEN_NAME = "externalTokenName";
 
     /**
      * The name of the property containing the URI of the JSON Web Key Set used to verify the signature of the token.
      *
      * @since 2.32.0
      */
-    public static final String FIELD_HEADER_TOKEN_JWKS_URI = "headerTokenJWKSURI";
+    public static final String FIELD_EXTERNAL_TOKEN_JWKS_URI = "externalTokenJWKSURI";
 
     /**
      * The name of the property containing the expected issuer of the token.
      *
      * @since 2.32.0
      */
-    public static final String FIELD_HEADER_TOKEN_ISSUER = "headerTokenIssuer";
+    public static final String FIELD_EXTERNAL_TOKEN_ISSUER = "externalTokenIssuer";
 
     /**
      * The name of the property containing the accepted audiences of the token.
      *
      * @since 2.32.0
      */
-    public static final String FIELD_HEADER_TOKEN_AUDIENCE = "headerTokenAudience";
+    public static final String FIELD_EXTERNAL_TOKEN_AUDIENCE = "externalTokenAudience";
 
     /**
      * The name of the property containing the accepted algorithms of the token signature.
      *
      * @since 2.32.0
      */
-    public static final String FIELD_HEADER_TOKEN_ALGORITHMS = "headerTokenAlgorithms";
+    public static final String FIELD_EXTERNAL_TOKEN_ALGORITHMS = "externalTokenAlgorithms";
 
     /**
      * The name of the property containing the issuer to associate with the users authenticated from the token, in
@@ -116,7 +116,7 @@ public class OIDCClientsConfigurationClassDocumentInitializer extends AbstractMa
      *
      * @since 2.32.0
      */
-    public static final String FIELD_HEADER_TOKEN_USER_ISSUER = "headerTokenUserIssuer";
+    public static final String FIELD_EXTERNAL_TOKEN_USER_ISSUER = "externalTokenUserIssuer";
 
     /**
      * Default constructor.
@@ -134,17 +134,17 @@ public class OIDCClientsConfigurationClassDocumentInitializer extends AbstractMa
 
         // The authentication from a token set in an HTTP header is configured for the whole wiki, whatever the client
         // configuration selected by the user
-        xclass.addBooleanField(FIELD_HEADER_TOKEN_ENABLED, "Is authentication from an HTTP header token enabled ?",
+        xclass.addBooleanField(FIELD_EXTERNAL_TOKEN_ENABLED, "Is authentication from an external token enabled ?",
             "select");
-        xclass.addTextField(FIELD_HEADER_TOKEN_NAME, "HTTP header containing the token", 255);
-        xclass.addTextField(FIELD_HEADER_TOKEN_JWKS_URI, "JSON Web Key Set URI used to verify the HTTP header token",
+        xclass.addTextField(FIELD_EXTERNAL_TOKEN_NAME, "HTTP header containing the token", 255);
+        xclass.addTextField(FIELD_EXTERNAL_TOKEN_JWKS_URI, "JSON Web Key Set URI used to verify the external token",
             255);
-        xclass.addTextField(FIELD_HEADER_TOKEN_ISSUER, "Expected issuer of the HTTP header token", 255);
-        xclass.addTextAreaField(FIELD_HEADER_TOKEN_AUDIENCE, "Accepted audiences of the HTTP header token", 50, 5,
+        xclass.addTextField(FIELD_EXTERNAL_TOKEN_ISSUER, "Expected issuer of the external token", 255);
+        xclass.addTextAreaField(FIELD_EXTERNAL_TOKEN_AUDIENCE, "Accepted audiences of the external token", 50, 5,
             TextAreaClass.EditorType.PURE_TEXT, TextAreaClass.ContentType.PURE_TEXT);
-        xclass.addTextAreaField(FIELD_HEADER_TOKEN_ALGORITHMS, "Accepted signature algorithms of the HTTP header token",
+        xclass.addTextAreaField(FIELD_EXTERNAL_TOKEN_ALGORITHMS, "Accepted signature algorithms of the external token",
             50, 5, TextAreaClass.EditorType.PURE_TEXT, TextAreaClass.ContentType.PURE_TEXT);
-        xclass.addTextField(FIELD_HEADER_TOKEN_USER_ISSUER,
-            "Issuer associated with the users authenticated from the HTTP header token", 255);
+        xclass.addTextField(FIELD_EXTERNAL_TOKEN_USER_ISSUER,
+            "Issuer associated with the users authenticated from the external token", 255);
     }
 }

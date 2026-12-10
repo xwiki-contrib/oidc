@@ -78,12 +78,12 @@ public class DefaultOIDCClientsConfigurationStore implements OIDCClientsConfigur
     }
 
     @Override
-    public Boolean getHeaderTokenEnabled()
+    public Boolean getExternalTokenEnabled()
     {
         BaseObject xobject = getMainWikiConfigurationObject();
         if (xobject != null) {
-            int value = xobject.getIntValue(OIDCClientsConfigurationClassDocumentInitializer.FIELD_HEADER_TOKEN_ENABLED,
-                -1);
+            int value =
+                xobject.getIntValue(OIDCClientsConfigurationClassDocumentInitializer.FIELD_EXTERNAL_TOKEN_ENABLED, -1);
             if (value >= 0) {
                 return value == 1;
             }
@@ -93,39 +93,39 @@ public class DefaultOIDCClientsConfigurationStore implements OIDCClientsConfigur
     }
 
     @Override
-    public String getHeaderTokenName()
+    public String getExternalTokenName()
     {
-        return getMainWikiValue(OIDCClientsConfigurationClassDocumentInitializer.FIELD_HEADER_TOKEN_NAME);
+        return getMainWikiValue(OIDCClientsConfigurationClassDocumentInitializer.FIELD_EXTERNAL_TOKEN_NAME);
     }
 
     @Override
-    public String getHeaderTokenJWKSURI()
+    public String getExternalTokenJWKSURI()
     {
-        return getMainWikiValue(OIDCClientsConfigurationClassDocumentInitializer.FIELD_HEADER_TOKEN_JWKS_URI);
+        return getMainWikiValue(OIDCClientsConfigurationClassDocumentInitializer.FIELD_EXTERNAL_TOKEN_JWKS_URI);
     }
 
     @Override
-    public String getHeaderTokenIssuer()
+    public String getExternalTokenIssuer()
     {
-        return getMainWikiValue(OIDCClientsConfigurationClassDocumentInitializer.FIELD_HEADER_TOKEN_ISSUER);
+        return getMainWikiValue(OIDCClientsConfigurationClassDocumentInitializer.FIELD_EXTERNAL_TOKEN_ISSUER);
     }
 
     @Override
-    public List<String> getHeaderTokenAudience()
+    public List<String> getExternalTokenAudience()
     {
-        return getList(OIDCClientsConfigurationClassDocumentInitializer.FIELD_HEADER_TOKEN_AUDIENCE);
+        return getList(OIDCClientsConfigurationClassDocumentInitializer.FIELD_EXTERNAL_TOKEN_AUDIENCE);
     }
 
     @Override
-    public List<String> getHeaderTokenAlgorithms()
+    public List<String> getExternalTokenAlgorithms()
     {
-        return getList(OIDCClientsConfigurationClassDocumentInitializer.FIELD_HEADER_TOKEN_ALGORITHMS);
+        return getList(OIDCClientsConfigurationClassDocumentInitializer.FIELD_EXTERNAL_TOKEN_ALGORITHMS);
     }
 
     @Override
-    public String getHeaderTokenUserIssuer()
+    public String getExternalTokenUserIssuer()
     {
-        return getMainWikiValue(OIDCClientsConfigurationClassDocumentInitializer.FIELD_HEADER_TOKEN_USER_ISSUER);
+        return getMainWikiValue(OIDCClientsConfigurationClassDocumentInitializer.FIELD_EXTERNAL_TOKEN_USER_ISSUER);
     }
 
     private List<String> getList(String field)

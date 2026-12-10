@@ -60,12 +60,12 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Validate {@link OIDCHeaderTokenAuthenticator}.
+ * Validate {@link OIDCExternalTokenAuthenticator}.
  *
  * @version $Id$
  */
 @ComponentTest
-class OIDCHeaderTokenAuthenticatorTest
+class OIDCExternalTokenAuthenticatorTest
 {
     private static final String HEADER = "X-Gateway-Token";
 
@@ -80,7 +80,7 @@ class OIDCHeaderTokenAuthenticatorTest
     private OIDCClientConfiguration configuration;
 
     @MockComponent
-    private OIDCHeaderTokenValidator validator;
+    private OIDCExternalTokenValidator validator;
 
     @MockComponent
     private OIDCUserManager users;
@@ -92,7 +92,7 @@ class OIDCHeaderTokenAuthenticatorTest
     private UserReferenceResolver<String> userResolver;
 
     @InjectMockComponents
-    private OIDCHeaderTokenAuthenticator authenticator;
+    private OIDCExternalTokenAuthenticator authenticator;
 
     private XWikiContext context;
 
@@ -102,7 +102,7 @@ class OIDCHeaderTokenAuthenticatorTest
         this.context = mock(XWikiContext.class);
         when(this.context.getWikiId()).thenReturn("xwiki");
 
-        when(this.configuration.getHeaderTokenName()).thenReturn(HEADER);
+        when(this.configuration.getExternalTokenName()).thenReturn(HEADER);
         when(this.configuration.getUserInfoRefreshRate()).thenReturn(600000);
     }
 
@@ -149,7 +149,7 @@ class OIDCHeaderTokenAuthenticatorTest
     @Test
     void getTokenFromConfiguredAuthorizationHeader()
     {
-        when(this.configuration.getHeaderTokenName()).thenReturn(AUTHORIZATION);
+        when(this.configuration.getExternalTokenName()).thenReturn(AUTHORIZATION);
 
         // Configuring the Authorization header explicitly is a gateway integration too
         assertEquals("token", getToken(AUTHORIZATION, "Bearer token"));
@@ -160,7 +160,7 @@ class OIDCHeaderTokenAuthenticatorTest
     @Test
     void getTokenFromStandardAuthorizationHeader()
     {
-        when(this.configuration.getHeaderTokenName()).thenReturn(null);
+        when(this.configuration.getExternalTokenName()).thenReturn(null);
 
         // No header configured: only the standard "Authorization: Bearer <token>" (RFC 6750 §2.1)
         assertEquals("token", getToken(AUTHORIZATION, "Bearer token"));
@@ -223,7 +223,7 @@ class OIDCHeaderTokenAuthenticatorTest
         when(this.configuration.getContextOIDCSession()).thenReturn(null);
         when(this.validator.validate("forged")).thenThrow(new BadJWTException("Invalid signature"));
 
-        assertThrows(OIDCHeaderTokenRejectedException.class,
+        assertThrows(OIDCExternalTokenRejectedException.class,
             () -> this.authenticator.authenticate("forged", this.context));
 
         verify(this.configuration).setContextOIDCSession(null);
@@ -232,7 +232,7 @@ class OIDCHeaderTokenAuthenticatorTest
     @Test
     void authenticateWithUserIssuer() throws Exception
     {
-        when(this.configuration.getHeaderTokenUserIssuer()).thenReturn("https://idp.example.com");
+        when(this.configuration.getExternalTokenUserIssuer()).thenReturn("https://idp.example.com");
         token("user1");
         user("user1");
 
@@ -304,7 +304,7 @@ class OIDCHeaderTokenAuthenticatorTest
         when(this.validator.validate("forged")).thenThrow(new BadJWTException("Invalid signature"));
 
         // Logged at debug level only (not captured), since anyone can send an invalid token
-        OIDCHeaderTokenRejectedException exception = assertThrows(OIDCHeaderTokenRejectedException.class,
+        OIDCExternalTokenRejectedException exception = assertThrows(OIDCExternalTokenRejectedException.class,
             () -> this.authenticator.authenticate("forged", this.context));
         assertEquals("BadJWTException: Invalid signature", exception.getMessage());
         verify(this.users, never()).updateUser(any(), any());
@@ -316,7 +316,7 @@ class OIDCHeaderTokenAuthenticatorTest
         when(this.validator.validate("unknown-key")).thenThrow(new RateLimitReachedException());
 
         // Logged at debug level only (not captured)
-        assertThrows(OIDCHeaderTokenRejectedException.class,
+        assertThrows(OIDCExternalTokenRejectedException.class,
             () -> this.authenticator.authenticate("unknown-key", this.context));
     }
 
@@ -324,7 +324,7 @@ class OIDCHeaderTokenAuthenticatorTest
     void authenticateWithInvalidConfiguration() throws Exception
     {
         when(this.validator.validate("user1-token"))
-            .thenThrow(new JOSEException("No expected issuer is configured (property [oidc.headerToken.issuer])"));
+            .thenThrow(new JOSEException("No expected issuer is configured (property [oidc.externalToken.issuer])"));
 
         assertNull(this.authenticator.authenticate("user1-token", this.context));
         assertNull(this.authenticator.authenticate("user1-token", this.context));
@@ -332,7 +332,7 @@ class OIDCHeaderTokenAuthenticatorTest
         // Logged once as a warning
         assertEquals(1, this.logCapture.size());
         assertEquals("Failed to validate the token found in the HTTP header [X-Gateway-Token]: JOSEException: "
-            + "No expected issuer is configured (property [oidc.headerToken.issuer])", this.logCapture.getMessage(0));
+            + "No expected issuer is configured (property [oidc.externalToken.issuer])", this.logCapture.getMessage(0));
     }
 
     @Test

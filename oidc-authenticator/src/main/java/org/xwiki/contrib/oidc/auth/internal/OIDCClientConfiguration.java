@@ -457,14 +457,14 @@ public class OIDCClientConfiguration extends OIDCConfiguration
      *
      * @since 2.32.0
      */
-    public static final String PROPPREFIX_HEADERTOKEN = "oidc.headerToken.";
+    public static final String PROPPREFIX_EXTERNALTOKEN = "oidc.externalToken.";
 
     /**
      * Enable the authentication of users from a token set in an HTTP header of the request.
      *
      * @since 2.32.0
      */
-    public static final String PROP_HEADERTOKEN_ENABLED = PROPPREFIX_HEADERTOKEN + "enabled";
+    public static final String PROP_EXTERNALTOKEN_ENABLED = PROPPREFIX_EXTERNALTOKEN + "enabled";
 
     /**
      * The name of the HTTP header containing the token, when it's set by a gateway in a header of its own. When not
@@ -472,14 +472,14 @@ public class OIDCClientConfiguration extends OIDCConfiguration
      *
      * @since 2.32.0
      */
-    public static final String PROP_HEADERTOKEN_NAME = PROPPREFIX_HEADERTOKEN + "name";
+    public static final String PROP_EXTERNALTOKEN_NAME = PROPPREFIX_EXTERNALTOKEN + "name";
 
     /**
-     * The name of the HTTP header containing the token when {@link #PROP_HEADERTOKEN_NAME} is not set.
+     * The name of the HTTP header containing the token when {@link #PROP_EXTERNALTOKEN_NAME} is not set.
      *
      * @since 2.32.0
      */
-    public static final String DEFAULT_HEADERTOKEN_NAME = "Authorization";
+    public static final String DEFAULT_EXTERNALTOKEN_NAME = "Authorization";
 
     /**
      * The URI of the JSON Web Key Set containing the public keys used to verify the signature of the token. It must use
@@ -487,35 +487,35 @@ public class OIDCClientConfiguration extends OIDCConfiguration
      *
      * @since 2.32.0
      */
-    public static final String PROP_HEADERTOKEN_JWKSURI = PROPPREFIX_HEADERTOKEN + "jwksURI";
+    public static final String PROP_EXTERNALTOKEN_JWKSURI = PROPPREFIX_EXTERNALTOKEN + "jwksURI";
 
     /**
      * The expected issuer ("iss" claim) of the token. Required: no token is accepted without it.
      *
      * @since 2.32.0
      */
-    public static final String PROP_HEADERTOKEN_ISSUER = PROPPREFIX_HEADERTOKEN + "issuer";
+    public static final String PROP_EXTERNALTOKEN_ISSUER = PROPPREFIX_EXTERNALTOKEN + "issuer";
 
     /**
      * The accepted audiences ("aud" claim) of the token. Required: no token is accepted without at least one.
      *
      * @since 2.32.0
      */
-    public static final String PROP_HEADERTOKEN_AUDIENCE = PROPPREFIX_HEADERTOKEN + "audience";
+    public static final String PROP_EXTERNALTOKEN_AUDIENCE = PROPPREFIX_EXTERNALTOKEN + "audience";
 
     /**
      * The accepted algorithms of the token signature.
      *
      * @since 2.32.0
      */
-    public static final String PROP_HEADERTOKEN_ALGORITHMS = PROPPREFIX_HEADERTOKEN + "algorithms";
+    public static final String PROP_EXTERNALTOKEN_ALGORITHMS = PROPPREFIX_EXTERNALTOKEN + "algorithms";
 
     /**
      * The issuer to associate with the users authenticated from the token, in place of the issuer of the token.
      *
      * @since 2.32.0
      */
-    public static final String PROP_HEADERTOKEN_USERISSUER = PROPPREFIX_HEADERTOKEN + "userIssuer";
+    public static final String PROP_EXTERNALTOKEN_USERISSUER = PROPPREFIX_EXTERNALTOKEN + "userIssuer";
 
     private static final String XWIKI_SPACE = "XWiki";
 
@@ -1608,9 +1608,9 @@ public class OIDCClientConfiguration extends OIDCConfiguration
      * @return true if users should be authenticated from a token set in an HTTP header of the request
      * @since 2.32.0
      */
-    public boolean isHeaderTokenEnabled()
+    public boolean isExternalTokenEnabled()
     {
-        Boolean enabled = getHeaderTokenProperty(PROP_HEADERTOKEN_ENABLED, Boolean.class);
+        Boolean enabled = getExternalTokenProperty(PROP_EXTERNALTOKEN_ENABLED, Boolean.class);
 
         return enabled != null && enabled;
     }
@@ -1620,51 +1620,51 @@ public class OIDCClientConfiguration extends OIDCConfiguration
      *     which case the token is expected in the standard {@code Authorization: Bearer <token>} header
      * @since 2.32.0
      */
-    public String getHeaderTokenName()
+    public String getExternalTokenName()
     {
-        return StringUtils.trimToNull(getHeaderTokenProperty(PROP_HEADERTOKEN_NAME, String.class));
+        return StringUtils.trimToNull(getExternalTokenProperty(PROP_EXTERNALTOKEN_NAME, String.class));
     }
 
     /**
      * @return the URI of the JSON Web Key Set containing the public keys used to verify the signature of the token
      * @since 2.32.0
      */
-    public String getHeaderTokenJWKSURI()
+    public String getExternalTokenJWKSURI()
     {
-        return StringUtils.trimToNull(getHeaderTokenProperty(PROP_HEADERTOKEN_JWKSURI, String.class));
+        return StringUtils.trimToNull(getExternalTokenProperty(PROP_EXTERNALTOKEN_JWKSURI, String.class));
     }
 
     /**
      * @return the expected issuer of the token, {@code null} when not configured (no token is accepted then)
      * @since 2.32.0
      */
-    public String getHeaderTokenIssuer()
+    public String getExternalTokenIssuer()
     {
-        return StringUtils.trimToNull(getHeaderTokenProperty(PROP_HEADERTOKEN_ISSUER, String.class));
+        return StringUtils.trimToNull(getExternalTokenProperty(PROP_EXTERNALTOKEN_ISSUER, String.class));
     }
 
     /**
      * @return the accepted audiences of the token, empty when not configured (no token is accepted then)
      * @since 2.32.0
      */
-    public List<String> getHeaderTokenAudience()
+    public List<String> getExternalTokenAudience()
     {
-        return getHeaderTokenList(PROP_HEADERTOKEN_AUDIENCE);
+        return getExternalTokenList(PROP_EXTERNALTOKEN_AUDIENCE);
     }
 
     /**
      * @return the accepted algorithms of the token signature, empty to accept the default ones
      * @since 2.32.0
      */
-    public List<String> getHeaderTokenAlgorithms()
+    public List<String> getExternalTokenAlgorithms()
     {
-        return getHeaderTokenList(PROP_HEADERTOKEN_ALGORITHMS);
+        return getExternalTokenList(PROP_EXTERNALTOKEN_ALGORITHMS);
     }
 
-    private List<String> getHeaderTokenList(String key)
+    private List<String> getExternalTokenList(String key)
     {
         // Don't pass a default value class: an empty list implementation class cannot be converted to
-        List<String> values = getHeaderTokenProperty(key, List.class);
+        List<String> values = getExternalTokenProperty(key, List.class);
 
         if (values == null || (values.size() == 1 && values.get(0).equals(""))) {
             return Collections.emptyList();
@@ -1674,14 +1674,14 @@ public class OIDCClientConfiguration extends OIDCConfiguration
     }
 
     /**
-     * Get a setting of the authentication from an HTTP header token. Unlike the other settings, it's configured for
+     * Get a setting of the authentication from an external token. Unlike the other settings, it's configured for
      * the whole wiki: it's never taken from the request, the session or a client configuration (which the user can
      * select through the client configuration cookie), only from the OIDC clients configuration of the wiki, or else
      * from xwiki.properties. The sender of the token must not be able to choose how it's validated.
      */
-    private <T> T getHeaderTokenProperty(String key, Class<T> valueClass)
+    private <T> T getExternalTokenProperty(String key, Class<T> valueClass)
     {
-        Object wikiValue = getWikiHeaderTokenProperty(key);
+        Object wikiValue = getWikiExternalTokenProperty(key);
         if (wikiValue != null) {
             return valueClass.cast(wikiValue);
         }
@@ -1689,23 +1689,23 @@ public class OIDCClientConfiguration extends OIDCConfiguration
         return this.configuration.getProperty(key, valueClass);
     }
 
-    private Object getWikiHeaderTokenProperty(String key)
+    private Object getWikiExternalTokenProperty(String key)
     {
         switch (key) {
-            case PROP_HEADERTOKEN_ENABLED:
-                return this.clientsConfigurationStore.getHeaderTokenEnabled();
-            case PROP_HEADERTOKEN_NAME:
-                return this.clientsConfigurationStore.getHeaderTokenName();
-            case PROP_HEADERTOKEN_JWKSURI:
-                return this.clientsConfigurationStore.getHeaderTokenJWKSURI();
-            case PROP_HEADERTOKEN_ISSUER:
-                return this.clientsConfigurationStore.getHeaderTokenIssuer();
-            case PROP_HEADERTOKEN_AUDIENCE:
-                return this.clientsConfigurationStore.getHeaderTokenAudience();
-            case PROP_HEADERTOKEN_ALGORITHMS:
-                return this.clientsConfigurationStore.getHeaderTokenAlgorithms();
-            case PROP_HEADERTOKEN_USERISSUER:
-                return this.clientsConfigurationStore.getHeaderTokenUserIssuer();
+            case PROP_EXTERNALTOKEN_ENABLED:
+                return this.clientsConfigurationStore.getExternalTokenEnabled();
+            case PROP_EXTERNALTOKEN_NAME:
+                return this.clientsConfigurationStore.getExternalTokenName();
+            case PROP_EXTERNALTOKEN_JWKSURI:
+                return this.clientsConfigurationStore.getExternalTokenJWKSURI();
+            case PROP_EXTERNALTOKEN_ISSUER:
+                return this.clientsConfigurationStore.getExternalTokenIssuer();
+            case PROP_EXTERNALTOKEN_AUDIENCE:
+                return this.clientsConfigurationStore.getExternalTokenAudience();
+            case PROP_EXTERNALTOKEN_ALGORITHMS:
+                return this.clientsConfigurationStore.getExternalTokenAlgorithms();
+            case PROP_EXTERNALTOKEN_USERISSUER:
+                return this.clientsConfigurationStore.getExternalTokenUserIssuer();
             default:
                 return null;
         }
@@ -1716,9 +1716,9 @@ public class OIDCClientConfiguration extends OIDCConfiguration
      *     the token
      * @since 2.32.0
      */
-    public String getHeaderTokenUserIssuer()
+    public String getExternalTokenUserIssuer()
     {
-        return StringUtils.trimToNull(getHeaderTokenProperty(PROP_HEADERTOKEN_USERISSUER, String.class));
+        return StringUtils.trimToNull(getExternalTokenProperty(PROP_EXTERNALTOKEN_USERISSUER, String.class));
     }
 
     /**

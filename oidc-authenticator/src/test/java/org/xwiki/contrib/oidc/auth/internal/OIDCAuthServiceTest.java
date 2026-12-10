@@ -86,7 +86,7 @@ class OIDCAuthServiceTest
     private ScriptContextManager scriptContextManager;
 
     @MockComponent
-    private OIDCHeaderTokenAuthenticator headerTokenAuthenticator;
+    private OIDCExternalTokenAuthenticator externalTokenAuthenticator;
 
     @InjectMockitoOldcore
     private MockitoOldcore oldcore;
@@ -179,16 +179,16 @@ class OIDCAuthServiceTest
     }
 
     @Test
-    void checkAuthFromHeaderToken() throws Exception
+    void checkAuthFromExternalToken() throws Exception
     {
         XWikiContext xcontext = this.oldcore.getXWikiContext();
         XWikiRequest request = mock(XWikiRequest.class);
         xcontext.setRequest(request);
         xcontext.setAction("view");
-        when(this.configuration.isHeaderTokenEnabled()).thenReturn(true);
-        when(this.headerTokenAuthenticator.getToken(request)).thenReturn("token");
+        when(this.configuration.isExternalTokenEnabled()).thenReturn(true);
+        when(this.externalTokenAuthenticator.getToken(request)).thenReturn("token");
         XWikiUser user = new XWikiUser("xwiki:XWiki.user1");
-        when(this.headerTokenAuthenticator.authenticate("token", xcontext)).thenReturn(user);
+        when(this.externalTokenAuthenticator.authenticate("token", xcontext)).thenReturn(user);
 
         assertSame(user, this.authService.checkAuth(xcontext));
 
@@ -198,16 +198,16 @@ class OIDCAuthServiceTest
     }
 
     @Test
-    void checkAuthFromHeaderTokenOnLogout() throws Exception
+    void checkAuthFromExternalTokenOnLogout() throws Exception
     {
         XWikiContext xcontext = this.oldcore.getXWikiContext();
         XWikiRequest request = mock(XWikiRequest.class);
         xcontext.setRequest(request);
         xcontext.setAction("logout");
-        when(this.configuration.isHeaderTokenEnabled()).thenReturn(true);
-        when(this.headerTokenAuthenticator.getToken(request)).thenReturn("token");
+        when(this.configuration.isExternalTokenEnabled()).thenReturn(true);
+        when(this.externalTokenAuthenticator.getToken(request)).thenReturn("token");
         XWikiUser user = new XWikiUser("xwiki:XWiki.user1");
-        when(this.headerTokenAuthenticator.authenticate("token", xcontext)).thenReturn(user);
+        when(this.externalTokenAuthenticator.authenticate("token", xcontext)).thenReturn(user);
 
         // The authentication is stateless: there is nothing of the token to end at logout, so the token is used as on
         // any other request
@@ -215,16 +215,16 @@ class OIDCAuthServiceTest
     }
 
     @Test
-    void checkAuthFromRejectedHeaderToken() throws Exception
+    void checkAuthFromRejectedExternalToken() throws Exception
     {
         XWikiContext xcontext = this.oldcore.getXWikiContext();
         XWikiRequest request = mock(XWikiRequest.class);
         xcontext.setRequest(request);
         xcontext.setAction("view");
-        when(this.configuration.isHeaderTokenEnabled()).thenReturn(true);
-        when(this.headerTokenAuthenticator.getToken(request)).thenReturn("token");
-        when(this.headerTokenAuthenticator.authenticate("token", xcontext))
-            .thenThrow(new OIDCHeaderTokenRejectedException("Expired JWT", null));
+        when(this.configuration.isExternalTokenEnabled()).thenReturn(true);
+        when(this.externalTokenAuthenticator.getToken(request)).thenReturn("token");
+        when(this.externalTokenAuthenticator.authenticate("token", xcontext))
+            .thenThrow(new OIDCExternalTokenRejectedException("Expired JWT", null));
         XWikiResponse response = mock(XWikiResponse.class);
         xcontext.setResponse(response);
 
@@ -238,14 +238,14 @@ class OIDCAuthServiceTest
     }
 
     @Test
-    void checkAuthWhenHeaderTokenCannotBeValidated() throws Exception
+    void checkAuthWhenExternalTokenCannotBeValidated() throws Exception
     {
         XWikiContext xcontext = this.oldcore.getXWikiContext();
         XWikiRequest request = mock(XWikiRequest.class);
         xcontext.setRequest(request);
         xcontext.setAction("view");
-        when(this.configuration.isHeaderTokenEnabled()).thenReturn(true);
-        when(this.headerTokenAuthenticator.getToken(request)).thenReturn("token");
+        when(this.configuration.isExternalTokenEnabled()).thenReturn(true);
+        when(this.externalTokenAuthenticator.getToken(request)).thenReturn("token");
         XWikiResponse response = mock(XWikiResponse.class);
         xcontext.setResponse(response);
 

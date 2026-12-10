@@ -61,9 +61,9 @@ import com.xpn.xwiki.user.api.XWikiUser;
  * @version $Id$
  * @since 2.32.0
  */
-@Component(roles = OIDCHeaderTokenAuthenticator.class)
+@Component(roles = OIDCExternalTokenAuthenticator.class)
 @Singleton
-public class OIDCHeaderTokenAuthenticator
+public class OIDCExternalTokenAuthenticator
 {
     private static final String BEARER_SCHEME = "Bearer";
 
@@ -81,7 +81,7 @@ public class OIDCHeaderTokenAuthenticator
     private OIDCClientConfiguration configuration;
 
     @Inject
-    private OIDCHeaderTokenValidator validator;
+    private OIDCExternalTokenValidator validator;
 
     @Inject
     private OIDCUserManager users;
@@ -117,7 +117,7 @@ public class OIDCHeaderTokenAuthenticator
     /**
      * Default constructor.
      */
-    public OIDCHeaderTokenAuthenticator()
+    public OIDCExternalTokenAuthenticator()
     {
         for (int i = 0; i < this.locks.length; ++i) {
             this.locks[i] = new Object();
@@ -137,7 +137,7 @@ public class OIDCHeaderTokenAuthenticator
      */
     public String getToken(HttpServletRequest request)
     {
-        String configuredName = this.configuration.getHeaderTokenName();
+        String configuredName = this.configuration.getExternalTokenName();
         String headerName = getHeaderName();
 
         String value = StringUtils.trimToNull(request.getHeader(headerName));
@@ -173,9 +173,9 @@ public class OIDCHeaderTokenAuthenticator
 
     private String getHeaderName()
     {
-        String name = this.configuration.getHeaderTokenName();
+        String name = this.configuration.getExternalTokenName();
 
-        return name != null ? name : OIDCClientConfiguration.DEFAULT_HEADERTOKEN_NAME;
+        return name != null ? name : OIDCClientConfiguration.DEFAULT_EXTERNALTOKEN_NAME;
     }
 
     /**
@@ -185,10 +185,10 @@ public class OIDCHeaderTokenAuthenticator
      * @param context the XWiki context
      * @return the authenticated user, or {@code null} when the token cannot be validated because of the configuration
      *     (or the JSON Web Key Set cannot be retrieved), or when the user is not allowed
-     * @throws OIDCHeaderTokenRejectedException when the token itself is rejected (invalid signature, expired,
+     * @throws OIDCExternalTokenRejectedException when the token itself is rejected (invalid signature, expired,
      *     unexpected type, issuer or audience, unknown key)
      */
-    public XWikiUser authenticate(String token, XWikiContext context) throws OIDCHeaderTokenRejectedException
+    public XWikiUser authenticate(String token, XWikiContext context) throws OIDCExternalTokenRejectedException
     {
         // Create or update the user with the settings of the default client configuration, whatever the one selected
         // by the user (through the client configuration cookie, or the session): the sender of the token must not be
@@ -209,7 +209,7 @@ public class OIDCHeaderTokenAuthenticator
     }
 
     private XWikiUser authenticateWithDefaultConfiguration(String token, XWikiContext context)
-        throws OIDCHeaderTokenRejectedException
+        throws OIDCExternalTokenRejectedException
     {
         JWTClaimsSet claims;
         try {
@@ -221,7 +221,7 @@ public class OIDCHeaderTokenAuthenticator
             this.logger.debug("Rejected the token found in the HTTP header [{}]: {}",
                 getHeaderName(), cause);
 
-            throw new OIDCHeaderTokenRejectedException(cause, e);
+            throw new OIDCExternalTokenRejectedException(cause, e);
         } catch (Exception e) {
             // The configuration is invalid or the JSON Web Key Set cannot be retrieved: tell it once
             logError("Failed to validate the token found in the HTTP header [{}]: {}", e);
@@ -296,7 +296,7 @@ public class OIDCHeaderTokenAuthenticator
 
         // Associate the user with another issuer than the one of the token if configured (for example to keep using
         // the accounts created through another authentication)
-        String userIssuer = this.configuration.getHeaderTokenUserIssuer();
+        String userIssuer = this.configuration.getExternalTokenUserIssuer();
         if (userIssuer != null) {
             json.put(JWTClaimNames.ISSUER, userIssuer);
         }

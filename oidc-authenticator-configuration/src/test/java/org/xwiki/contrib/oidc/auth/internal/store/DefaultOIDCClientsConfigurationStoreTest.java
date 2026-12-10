@@ -137,7 +137,7 @@ class DefaultOIDCClientsConfigurationStoreTest
 
     private void setEnabled(BaseObject xobject, int value)
     {
-        when(xobject.getIntValue(OIDCClientsConfigurationClassDocumentInitializer.FIELD_HEADER_TOKEN_ENABLED, -1))
+        when(xobject.getIntValue(OIDCClientsConfigurationClassDocumentInitializer.FIELD_EXTERNAL_TOKEN_ENABLED, -1))
             .thenReturn(value);
     }
 
@@ -154,73 +154,73 @@ class DefaultOIDCClientsConfigurationStoreTest
     }
 
     @Test
-    void getHeaderTokenWhenNotSet()
+    void getExternalTokenWhenNotSet()
     {
-        assertNull(this.store.getHeaderTokenEnabled());
-        assertNull(this.store.getHeaderTokenName());
-        assertNull(this.store.getHeaderTokenJWKSURI());
-        assertNull(this.store.getHeaderTokenIssuer());
-        assertNull(this.store.getHeaderTokenAudience());
-        assertNull(this.store.getHeaderTokenAlgorithms());
-        assertNull(this.store.getHeaderTokenUserIssuer());
+        assertNull(this.store.getExternalTokenEnabled());
+        assertNull(this.store.getExternalTokenName());
+        assertNull(this.store.getExternalTokenJWKSURI());
+        assertNull(this.store.getExternalTokenIssuer());
+        assertNull(this.store.getExternalTokenAudience());
+        assertNull(this.store.getExternalTokenAlgorithms());
+        assertNull(this.store.getExternalTokenUserIssuer());
     }
 
     @Test
-    void getHeaderTokenFromMainWiki()
+    void getExternalTokenFromMainWiki()
     {
         setEnabled(this.mainObject, 1);
-        setValue(this.mainObject, OIDCClientsConfigurationClassDocumentInitializer.FIELD_HEADER_TOKEN_NAME, "X-Token");
-        setValue(this.mainObject, OIDCClientsConfigurationClassDocumentInitializer.FIELD_HEADER_TOKEN_JWKS_URI,
+        setValue(this.mainObject, OIDCClientsConfigurationClassDocumentInitializer.FIELD_EXTERNAL_TOKEN_NAME, "X-Token");
+        setValue(this.mainObject, OIDCClientsConfigurationClassDocumentInitializer.FIELD_EXTERNAL_TOKEN_JWKS_URI,
             "https://gateway/jwks");
-        setValue(this.mainObject, OIDCClientsConfigurationClassDocumentInitializer.FIELD_HEADER_TOKEN_ISSUER,
+        setValue(this.mainObject, OIDCClientsConfigurationClassDocumentInitializer.FIELD_EXTERNAL_TOKEN_ISSUER,
             "https://gateway");
-        setValue(this.mainObject, OIDCClientsConfigurationClassDocumentInitializer.FIELD_HEADER_TOKEN_AUDIENCE,
+        setValue(this.mainObject, OIDCClientsConfigurationClassDocumentInitializer.FIELD_EXTERNAL_TOKEN_AUDIENCE,
             "a1\na2\n");
         // Several values can be entered on the same line too
-        setValue(this.mainObject, OIDCClientsConfigurationClassDocumentInitializer.FIELD_HEADER_TOKEN_ALGORITHMS,
+        setValue(this.mainObject, OIDCClientsConfigurationClassDocumentInitializer.FIELD_EXTERNAL_TOKEN_ALGORITHMS,
             "RS256, PS256");
-        setValue(this.mainObject, OIDCClientsConfigurationClassDocumentInitializer.FIELD_HEADER_TOKEN_USER_ISSUER,
+        setValue(this.mainObject, OIDCClientsConfigurationClassDocumentInitializer.FIELD_EXTERNAL_TOKEN_USER_ISSUER,
             "https://idp");
 
-        assertTrue(this.store.getHeaderTokenEnabled());
-        assertEquals("X-Token", this.store.getHeaderTokenName());
-        assertEquals("https://gateway/jwks", this.store.getHeaderTokenJWKSURI());
-        assertEquals("https://gateway", this.store.getHeaderTokenIssuer());
-        assertEquals(List.of("a1", "a2"), this.store.getHeaderTokenAudience());
-        assertEquals(List.of("RS256", "PS256"), this.store.getHeaderTokenAlgorithms());
-        assertEquals("https://idp", this.store.getHeaderTokenUserIssuer());
+        assertTrue(this.store.getExternalTokenEnabled());
+        assertEquals("X-Token", this.store.getExternalTokenName());
+        assertEquals("https://gateway/jwks", this.store.getExternalTokenJWKSURI());
+        assertEquals("https://gateway", this.store.getExternalTokenIssuer());
+        assertEquals(List.of("a1", "a2"), this.store.getExternalTokenAudience());
+        assertEquals(List.of("RS256", "PS256"), this.store.getExternalTokenAlgorithms());
+        assertEquals("https://idp", this.store.getExternalTokenUserIssuer());
 
         setEnabled(this.mainObject, 0);
 
-        assertFalse(this.store.getHeaderTokenEnabled());
+        assertFalse(this.store.getExternalTokenEnabled());
     }
 
     @Test
-    void getHeaderTokenIgnoresSubwiki()
+    void getExternalTokenIgnoresSubwiki()
     {
         // A subwiki administrator must not be able to change how the tokens are validated
         setEnabled(this.subwikiObject, 1);
-        setValue(this.subwikiObject, OIDCClientsConfigurationClassDocumentInitializer.FIELD_HEADER_TOKEN_JWKS_URI,
+        setValue(this.subwikiObject, OIDCClientsConfigurationClassDocumentInitializer.FIELD_EXTERNAL_TOKEN_JWKS_URI,
             "https://attacker/jwks");
-        setValue(this.subwikiObject, OIDCClientsConfigurationClassDocumentInitializer.FIELD_HEADER_TOKEN_USER_ISSUER,
+        setValue(this.subwikiObject, OIDCClientsConfigurationClassDocumentInitializer.FIELD_EXTERNAL_TOKEN_USER_ISSUER,
             "https://idp");
-        setValue(this.mainObject, OIDCClientsConfigurationClassDocumentInitializer.FIELD_HEADER_TOKEN_JWKS_URI,
+        setValue(this.mainObject, OIDCClientsConfigurationClassDocumentInitializer.FIELD_EXTERNAL_TOKEN_JWKS_URI,
             "https://gateway/jwks");
 
-        assertNull(this.store.getHeaderTokenEnabled());
-        assertEquals("https://gateway/jwks", this.store.getHeaderTokenJWKSURI());
-        assertNull(this.store.getHeaderTokenUserIssuer());
+        assertNull(this.store.getExternalTokenEnabled());
+        assertEquals("https://gateway/jwks", this.store.getExternalTokenJWKSURI());
+        assertNull(this.store.getExternalTokenUserIssuer());
     }
 
     @Test
-    void getHeaderTokenIgnoredWhenAuthorIsNotAdmin()
+    void getExternalTokenIgnoredWhenAuthorIsNotAdmin()
     {
         setEnabled(this.mainObject, 1);
-        setValue(this.mainObject, OIDCClientsConfigurationClassDocumentInitializer.FIELD_HEADER_TOKEN_ISSUER,
+        setValue(this.mainObject, OIDCClientsConfigurationClassDocumentInitializer.FIELD_EXTERNAL_TOKEN_ISSUER,
             "https://gateway");
         when(this.authorizationManager.hasAccess(Right.ADMIN, MAIN_AUTHOR, MAIN_WIKI)).thenReturn(false);
 
-        assertNull(this.store.getHeaderTokenIssuer());
-        assertNull(this.store.getHeaderTokenEnabled());
+        assertNull(this.store.getExternalTokenIssuer());
+        assertNull(this.store.getExternalTokenEnabled());
     }
 }

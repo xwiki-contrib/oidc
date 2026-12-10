@@ -50,7 +50,7 @@ public interface OIDCClientsConfigurationStore
      *     authenticating gateway in front of XWiki, for example), {@code null} if not set in the main wiki
      * @since 2.32.0
      */
-    default Boolean getHeaderTokenEnabled()
+    default Boolean getExternalTokenEnabled()
     {
         return null;
     }
@@ -59,7 +59,7 @@ public interface OIDCClientsConfigurationStore
      * @return the name of the HTTP header containing the token, or {@code null} if not set in the main wiki
      * @since 2.32.0
      */
-    default String getHeaderTokenName()
+    default String getExternalTokenName()
     {
         return null;
     }
@@ -69,7 +69,7 @@ public interface OIDCClientsConfigurationStore
      *     the main wiki
      * @since 2.32.0
      */
-    default String getHeaderTokenJWKSURI()
+    default String getExternalTokenJWKSURI()
     {
         return null;
     }
@@ -78,7 +78,7 @@ public interface OIDCClientsConfigurationStore
      * @return the expected issuer of the token, or {@code null} if not set in the main wiki
      * @since 2.32.0
      */
-    default String getHeaderTokenIssuer()
+    default String getExternalTokenIssuer()
     {
         return null;
     }
@@ -87,7 +87,7 @@ public interface OIDCClientsConfigurationStore
      * @return the accepted audiences of the token, or {@code null} if not set in the main wiki
      * @since 2.32.0
      */
-    default List<String> getHeaderTokenAudience()
+    default List<String> getExternalTokenAudience()
     {
         return null;
     }
@@ -96,7 +96,7 @@ public interface OIDCClientsConfigurationStore
      * @return the accepted algorithms of the token signature, or {@code null} if not set in the main wiki
      * @since 2.32.0
      */
-    default List<String> getHeaderTokenAlgorithms()
+    default List<String> getExternalTokenAlgorithms()
     {
         return null;
     }
@@ -106,7 +106,7 @@ public interface OIDCClientsConfigurationStore
      *     token, or {@code null} if not set in the main wiki
      * @since 2.32.0
      */
-    default String getHeaderTokenUserIssuer()
+    default String getExternalTokenUserIssuer()
     {
         return null;
     }

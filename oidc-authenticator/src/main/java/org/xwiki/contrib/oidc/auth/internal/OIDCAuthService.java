@@ -116,7 +116,7 @@ public class OIDCAuthService extends XWikiAuthServiceImpl implements XWikiAuthSe
     private ScriptContextManager scriptContextManager;
 
     @Inject
-    private OIDCHeaderTokenAuthenticator headerTokenAuthenticator;
+    private OIDCExternalTokenAuthenticator externalTokenAuthenticator;
 
     private final Map<XWikiAuthenticator, OIDCAuthenticator> oidcAuthenticators = new ConcurrentHashMap<>();
 
@@ -153,14 +153,14 @@ public class OIDCAuthService extends XWikiAuthServiceImpl implements XWikiAuthSe
         // When there is a token, it alone decides who the user of the request is (guest if the token is rejected),
         // whatever the session contains. The authentication is stateless, so this applies to logout requests too: there is
         // nothing of the token to end, the access ends when the gateway stops sending a token.
-        if (this.configuration.isHeaderTokenEnabled()) {
-            String token = this.headerTokenAuthenticator.getToken(context.getRequest());
+        if (this.configuration.isExternalTokenEnabled()) {
+            String token = this.externalTokenAuthenticator.getToken(context.getRequest());
             if (token != null) {
                 LOGGER.debug("Authenticating the user from the token set in an HTTP header");
 
                 try {
-                    return this.headerTokenAuthenticator.authenticate(token, context);
-                } catch (OIDCHeaderTokenRejectedException e) {
+                    return this.externalTokenAuthenticator.authenticate(token, context);
+                } catch (OIDCExternalTokenRejectedException e) {
                     // Tell the client to get a new token (RFC 6750, section 3), and continue as guest, as for invalid
                     // basic authentication credentials
                     if (context.getResponse() != null) {

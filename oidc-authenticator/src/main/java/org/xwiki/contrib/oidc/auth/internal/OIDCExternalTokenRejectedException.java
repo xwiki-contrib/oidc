@@ -26,7 +26,7 @@ package org.xwiki.contrib.oidc.auth.internal;
  * @version $Id$
  * @since 2.32.0
  */
-public class OIDCHeaderTokenRejectedException extends Exception
+public class OIDCExternalTokenRejectedException extends Exception
 {
     private static final long serialVersionUID = 1L;
 
@@ -34,7 +34,7 @@ public class OIDCHeaderTokenRejectedException extends Exception
      * @param message the reason why the token was rejected
      * @param cause the error raised while validating the token
      */
-    public OIDCHeaderTokenRejectedException(String message, Throwable cause)
+    public OIDCExternalTokenRejectedException(String message, Throwable cause)
     {
         super(message, cause);
     }

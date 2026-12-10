@@ -61,9 +61,9 @@ import com.nimbusds.jwt.proc.DefaultJWTProcessor;
  * @version $Id$
  * @since 2.32.0
  */
-@Component(roles = OIDCHeaderTokenValidator.class)
+@Component(roles = OIDCExternalTokenValidator.class)
 @Singleton
-public class OIDCHeaderTokenValidator
+public class OIDCExternalTokenValidator
 {
     /**
      * The algorithms accepted when none is configured: the asymmetric ones, since the verification keys come from a
@@ -119,20 +119,20 @@ public class OIDCHeaderTokenValidator
     public JWTClaimsSet validate(String token)
         throws ParseException, BadJOSEException, JOSEException, MalformedURLException, URISyntaxException
     {
-        String jwksURI = this.configuration.getHeaderTokenJWKSURI();
+        String jwksURI = this.configuration.getExternalTokenJWKSURI();
         if (jwksURI == null) {
-            throw notConfigured("JSON Web Key Set URI", OIDCClientConfiguration.PROP_HEADERTOKEN_JWKSURI);
+            throw notConfigured("JSON Web Key Set URI", OIDCClientConfiguration.PROP_EXTERNALTOKEN_JWKSURI);
         }
 
         // The issuer and the audience are required: without them, any token signed with a key of the JSON Web Key Set
         // would be accepted, including the ones issued for other applications
-        String issuer = this.configuration.getHeaderTokenIssuer();
+        String issuer = this.configuration.getExternalTokenIssuer();
         if (issuer == null) {
-            throw notConfigured("expected issuer", OIDCClientConfiguration.PROP_HEADERTOKEN_ISSUER);
+            throw notConfigured("expected issuer", OIDCClientConfiguration.PROP_EXTERNALTOKEN_ISSUER);
         }
-        List<String> audience = this.configuration.getHeaderTokenAudience();
+        List<String> audience = this.configuration.getExternalTokenAudience();
         if (audience == null || audience.isEmpty()) {
-            throw notConfigured("accepted audience", OIDCClientConfiguration.PROP_HEADERTOKEN_AUDIENCE);
+            throw notConfigured("accepted audience", OIDCClientConfiguration.PROP_EXTERNALTOKEN_AUDIENCE);
         }
 
         DefaultJWTProcessor<SecurityContext> processor = new DefaultJWTProcessor<>();
@@ -154,7 +154,7 @@ public class OIDCHeaderTokenValidator
 
     private Set<JWSAlgorithm> getAlgorithms() throws JOSEException
     {
-        List<String> names = this.configuration.getHeaderTokenAlgorithms();
+        List<String> names = this.configuration.getExternalTokenAlgorithms();
         if (names == null || names.isEmpty()) {
             return DEFAULT_ALGORITHMS;
         }

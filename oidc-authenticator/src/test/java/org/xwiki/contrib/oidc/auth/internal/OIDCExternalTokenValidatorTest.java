@@ -55,12 +55,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.when;
 
 /**
- * Validate {@link OIDCHeaderTokenValidator}.
+ * Validate {@link OIDCExternalTokenValidator}.
  *
  * @version $Id$
  */
 @ComponentTest
-class OIDCHeaderTokenValidatorTest
+class OIDCExternalTokenValidatorTest
 {
     private static final String ISSUER = "https://gateway.example.com";
 
@@ -75,7 +75,7 @@ class OIDCHeaderTokenValidatorTest
     private OIDCClientConfiguration configuration;
 
     @InjectMockComponents
-    private OIDCHeaderTokenValidator validator;
+    private OIDCExternalTokenValidator validator;
 
     private RSAKey key;
 
@@ -88,10 +88,10 @@ class OIDCHeaderTokenValidatorTest
         Files.write(jwksFile.toPath(),
             new JWKSet(this.key.toPublicJWK()).toString().getBytes(StandardCharsets.UTF_8));
 
-        when(this.configuration.getHeaderTokenJWKSURI()).thenReturn(jwksFile.toURI().toString());
-        when(this.configuration.getHeaderTokenIssuer()).thenReturn(ISSUER);
-        when(this.configuration.getHeaderTokenAudience()).thenReturn(Collections.singletonList("xwiki"));
-        when(this.configuration.getHeaderTokenAlgorithms()).thenReturn(Collections.emptyList());
+        when(this.configuration.getExternalTokenJWKSURI()).thenReturn(jwksFile.toURI().toString());
+        when(this.configuration.getExternalTokenIssuer()).thenReturn(ISSUER);
+        when(this.configuration.getExternalTokenAudience()).thenReturn(Collections.singletonList("xwiki"));
+        when(this.configuration.getExternalTokenAlgorithms()).thenReturn(Collections.emptyList());
         when(this.configuration.getHTTPConnectTimeout()).thenReturn(1000);
         when(this.configuration.getHTTPReadTimeout()).thenReturn(1000);
     }
@@ -119,7 +119,7 @@ class OIDCHeaderTokenValidatorTest
     @Test
     void validate() throws Exception
     {
-        when(this.configuration.getHeaderTokenAudience()).thenReturn(Arrays.asList("other", "xwiki"));
+        when(this.configuration.getExternalTokenAudience()).thenReturn(Arrays.asList("other", "xwiki"));
 
         JWTClaimsSet claims = this.validator.validate(sign(claims().build()));
 
@@ -166,7 +166,7 @@ class OIDCHeaderTokenValidatorTest
     @Test
     void validateWithUnexpectedIssuer() throws Exception
     {
-        when(this.configuration.getHeaderTokenIssuer()).thenReturn("https://other.example.com");
+        when(this.configuration.getExternalTokenIssuer()).thenReturn("https://other.example.com");
 
         String token = sign(claims().build());
 
@@ -176,7 +176,7 @@ class OIDCHeaderTokenValidatorTest
     @Test
     void validateWithUnexpectedAudience() throws Exception
     {
-        when(this.configuration.getHeaderTokenAudience()).thenReturn(Collections.singletonList("other"));
+        when(this.configuration.getExternalTokenAudience()).thenReturn(Collections.singletonList("other"));
 
         String token = sign(claims().build());
 
@@ -210,7 +210,7 @@ class OIDCHeaderTokenValidatorTest
     @Test
     void validateWithNotAcceptedAlgorithm() throws Exception
     {
-        when(this.configuration.getHeaderTokenAlgorithms()).thenReturn(Collections.singletonList("ES256"));
+        when(this.configuration.getExternalTokenAlgorithms()).thenReturn(Collections.singletonList("ES256"));
 
         String token = sign(claims().build());
 
@@ -220,7 +220,7 @@ class OIDCHeaderTokenValidatorTest
     @Test
     void validateWithHMACAlgorithm() throws Exception
     {
-        when(this.configuration.getHeaderTokenAlgorithms()).thenReturn(Collections.singletonList("HS256"));
+        when(this.configuration.getExternalTokenAlgorithms()).thenReturn(Collections.singletonList("HS256"));
 
         SignedJWT jwt = new SignedJWT(new JWSHeader(JWSAlgorithm.HS256), claims().build());
         jwt.sign(new MACSigner(new byte[32]));
@@ -234,35 +234,35 @@ class OIDCHeaderTokenValidatorTest
     @Test
     void validateWithoutJWKSURI() throws Exception
     {
-        when(this.configuration.getHeaderTokenJWKSURI()).thenReturn(null);
+        when(this.configuration.getExternalTokenJWKSURI()).thenReturn(null);
 
         String token = sign(claims().build());
 
         JOSEException exception = assertThrows(JOSEException.class, () -> this.validator.validate(token));
-        assertEquals("No JSON Web Key Set URI is configured (property [oidc.headerToken.jwksURI])",
+        assertEquals("No JSON Web Key Set URI is configured (property [oidc.externalToken.jwksURI])",
             exception.getMessage());
     }
 
     @Test
     void validateWithoutIssuer() throws Exception
     {
-        when(this.configuration.getHeaderTokenIssuer()).thenReturn(null);
+        when(this.configuration.getExternalTokenIssuer()).thenReturn(null);
 
         String token = sign(claims().build());
 
         JOSEException exception = assertThrows(JOSEException.class, () -> this.validator.validate(token));
-        assertEquals("No expected issuer is configured (property [oidc.headerToken.issuer])", exception.getMessage());
+        assertEquals("No expected issuer is configured (property [oidc.externalToken.issuer])", exception.getMessage());
     }
 
     @Test
     void validateWithoutAudience() throws Exception
     {
-        when(this.configuration.getHeaderTokenAudience()).thenReturn(Collections.emptyList());
+        when(this.configuration.getExternalTokenAudience()).thenReturn(Collections.emptyList());
 
         String token = sign(claims().build());
 
         JOSEException exception = assertThrows(JOSEException.class, () -> this.validator.validate(token));
-        assertEquals("No accepted audience is configured (property [oidc.headerToken.audience])",
+        assertEquals("No accepted audience is configured (property [oidc.externalToken.audience])",
             exception.getMessage());
     }
 
@@ -271,7 +271,7 @@ class OIDCHeaderTokenValidatorTest
         "http://127.0.0.1.example.com/jwks.json", "ftp://keys.example.com/jwks.json" })
     void validateWithInsecureJWKSURI(String jwksURI) throws Exception
     {
-        when(this.configuration.getHeaderTokenJWKSURI()).thenReturn(jwksURI);
+        when(this.configuration.getExternalTokenJWKSURI()).thenReturn(jwksURI);
 
         String token = sign(claims().build());
 
@@ -285,7 +285,7 @@ class OIDCHeaderTokenValidatorTest
         "http://127.0.0.1:1/jwks.json", "http://[::1]:1/jwks.json" })
     void validateWithLocalHTTPJWKSURI(String jwksURI) throws Exception
     {
-        when(this.configuration.getHeaderTokenJWKSURI()).thenReturn(jwksURI);
+        when(this.configuration.getExternalTokenJWKSURI()).thenReturn(jwksURI);
 
         String token = sign(claims().build());
 
