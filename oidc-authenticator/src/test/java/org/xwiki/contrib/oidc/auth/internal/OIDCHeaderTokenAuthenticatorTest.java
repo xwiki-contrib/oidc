@@ -20,12 +20,14 @@
 package org.xwiki.contrib.oidc.auth.internal;
 
 import java.util.Date;
+import java.util.Map;
 
 import javax.servlet.http.HttpServletRequest;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
+import org.mockito.InOrder;
 import org.securityfilter.realm.SimplePrincipal;
 import org.xwiki.contrib.oidc.provider.internal.OIDCProviderException;
 import org.xwiki.observation.ObservationManager;
@@ -50,6 +52,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -190,6 +193,40 @@ class OIDCHeaderTokenAuthenticatorTest
         verify(this.observation)
             .notify(argThat(e -> e instanceof UserAuthenticatedEvent
                 && ((UserAuthenticatedEvent) e).getUserReference() == userReference), any());
+    }
+
+    @Test
+    void authenticateWithDefaultClientConfiguration() throws Exception
+    {
+        // An OIDC session already set in the execution context (by another component)
+        Map<String, Object> previousContextSession = Map.of();
+        when(this.configuration.getContextOIDCSession()).thenReturn(previousContextSession);
+        when(this.configuration.getDefaultOIDCProviderName()).thenReturn("default");
+        token("user1");
+        user("user1");
+
+        this.authenticator.authenticate("user1-token", this.context);
+
+        // The user is updated with the default client configuration, whatever the one selected by the user, and the
+        // previous OIDC session is restored afterwards
+        InOrder inOrder = inOrder(this.configuration, this.users);
+        inOrder.verify(this.configuration).setContextOIDCSession(argThat(session -> session != previousContextSession
+            && "default".equals(session.get(OIDCClientConfiguration.DEFAULT_CLIENT_CONFIGURATION_PROPERTY))));
+        inOrder.verify(this.users).updateUser(any(), any());
+        inOrder.verify(this.configuration).setContextOIDCSession(previousContextSession);
+    }
+
+    @Test
+    void authenticateWithInvalidTokenRestoresContextSession() throws Exception
+    {
+        // No OIDC session set in the execution context before
+        when(this.configuration.getContextOIDCSession()).thenReturn(null);
+        when(this.validator.validate("forged")).thenThrow(new BadJWTException("Invalid signature"));
+
+        assertThrows(OIDCHeaderTokenRejectedException.class,
+            () -> this.authenticator.authenticate("forged", this.context));
+
+        verify(this.configuration).setContextOIDCSession(null);
     }
 
     @Test

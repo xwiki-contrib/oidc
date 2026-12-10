@@ -40,6 +40,7 @@ import javax.servlet.http.HttpSession;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.xwiki.configuration.internal.MemoryConfigurationSource;
 import org.xwiki.container.Container;
@@ -55,6 +56,7 @@ import org.xwiki.contrib.oidc.auth.internal.endpoint.CallbackOIDCEndpoint;
 import org.xwiki.contrib.oidc.auth.internal.session.ClientProviders;
 import org.xwiki.contrib.oidc.auth.internal.session.ClientProviders.ClientProvider;
 import org.xwiki.contrib.oidc.auth.store.OIDCClientConfigurationStore;
+import org.xwiki.contrib.oidc.auth.store.OIDCClientsConfigurationStore;
 import org.xwiki.contrib.oidc.provider.internal.OIDCManager;
 import org.xwiki.contrib.usercommon.formatter.UserFormatterFactory;
 import org.xwiki.properties.ConverterManager;
@@ -140,6 +142,9 @@ class OIDCClientConfigurationTest
     private OIDCClientConfigurationStore oidcClientConfigurationStore;
 
     @MockComponent
+    private OIDCClientsConfigurationStore clientsConfigurationStore;
+
+    @MockComponent
     private OAuth2TokenStore tokenStore;
 
     @MockComponent
@@ -158,6 +163,16 @@ class OIDCClientConfigurationTest
     void afterComponent() throws Exception
     {
         this.sourceConfiguration = this.componentManager.registerMemoryConfigurationSource();
+    }
+
+    @BeforeEach
+    void beforeEach()
+    {
+        // Like the real store, nothing is set in the OIDC clients configuration of the wiki by default (a mock would
+        // return false and empty lists)
+        when(this.clientsConfigurationStore.getHeaderTokenEnabled()).thenReturn(null);
+        when(this.clientsConfigurationStore.getHeaderTokenAudience()).thenReturn(null);
+        when(this.clientsConfigurationStore.getHeaderTokenAlgorithms()).thenReturn(null);
     }
 
     @AfterEach
@@ -492,28 +507,23 @@ class OIDCClientConfigurationTest
     }
 
     @Test
-    void getHeaderTokenFromWikiConfig() throws Exception
+    void getHeaderTokenFromWikiConfig()
     {
-        org.xwiki.contrib.oidc.auth.store.OIDCClientConfiguration wikiConfiguration = setUpWikiConfig();
-        when(this.converterManager.convert(same(Boolean.class), anyBoolean())).thenAnswer(i -> i.getArgument(1));
-
         // Not set in the wiki: the xwiki.properties value is used
         this.sourceConfiguration.setProperty(OIDCClientConfiguration.PROP_HEADERTOKEN_ENABLED, true);
         this.sourceConfiguration.setProperty(OIDCClientConfiguration.PROP_HEADERTOKEN_ISSUER, "https://gateway");
-        when(wikiConfiguration.getHeaderTokenEnabled()).thenReturn(null);
-        when(wikiConfiguration.getHeaderTokenIssuer()).thenReturn("");
 
         assertTrue(this.configuration.isHeaderTokenEnabled());
         assertEquals("https://gateway", this.configuration.getHeaderTokenIssuer());
 
-        // Set in the wiki
-        when(wikiConfiguration.getHeaderTokenEnabled()).thenReturn(false);
-        when(wikiConfiguration.getHeaderTokenName()).thenReturn("X-Wiki-Token");
-        when(wikiConfiguration.getHeaderTokenJWKSURI()).thenReturn("https://wiki-gateway/jwks");
-        when(wikiConfiguration.getHeaderTokenIssuer()).thenReturn("https://wiki-gateway");
-        when(wikiConfiguration.getHeaderTokenAudience()).thenReturn(List.of("xwiki"));
-        when(wikiConfiguration.getHeaderTokenAlgorithms()).thenReturn(List.of("ES256", "RS256"));
-        when(wikiConfiguration.getHeaderTokenUserIssuer()).thenReturn("https://wiki-idp");
+        // Set in the OIDC clients configuration of the wiki
+        when(this.clientsConfigurationStore.getHeaderTokenEnabled()).thenReturn(false);
+        when(this.clientsConfigurationStore.getHeaderTokenName()).thenReturn(" X-Wiki-Token ");
+        when(this.clientsConfigurationStore.getHeaderTokenJWKSURI()).thenReturn("https://wiki-gateway/jwks");
+        when(this.clientsConfigurationStore.getHeaderTokenIssuer()).thenReturn("https://wiki-gateway");
+        when(this.clientsConfigurationStore.getHeaderTokenAudience()).thenReturn(List.of("xwiki"));
+        when(this.clientsConfigurationStore.getHeaderTokenAlgorithms()).thenReturn(List.of("ES256", "RS256"));
+        when(this.clientsConfigurationStore.getHeaderTokenUserIssuer()).thenReturn("https://wiki-idp");
 
         assertFalse(this.configuration.isHeaderTokenEnabled());
         assertEquals("X-Wiki-Token", this.configuration.getHeaderTokenName());
@@ -525,11 +535,11 @@ class OIDCClientConfigurationTest
     }
 
     @Test
-    void getHeaderTokenIgnoresSelectedConfiguration() throws Exception
+    void getHeaderTokenIgnoresClientConfigurations() throws Exception
     {
         org.xwiki.contrib.oidc.auth.store.OIDCClientConfiguration defaultConfiguration = setUpWikiConfig();
-        when(defaultConfiguration.getHeaderTokenIssuer()).thenReturn("https://gateway");
         when(defaultConfiguration.getUserInfoRefreshRate()).thenReturn(1000);
+        when(this.clientsConfigurationStore.getHeaderTokenIssuer()).thenReturn("https://gateway");
 
         // Another configuration, selected by the user (through the client configuration cookie, remembered in the
         // session)
@@ -537,7 +547,6 @@ class OIDCClientConfigurationTest
             mock(org.xwiki.contrib.oidc.auth.store.OIDCClientConfiguration.class);
         when(this.oidcClientConfigurationStore.getOIDCClientConfiguration("selected"))
             .thenReturn(selectedConfiguration);
-        when(selectedConfiguration.getHeaderTokenIssuer()).thenReturn("https://other-gateway");
         when(selectedConfiguration.getUserInfoRefreshRate()).thenReturn(2000);
         when(this.execution.getContext()).thenReturn(new ExecutionContext());
         initializeHTTPSession();
@@ -546,8 +555,40 @@ class OIDCClientConfigurationTest
 
         // The other settings follow the selected configuration
         assertEquals(2000, this.configuration.getUserInfoRefreshRate());
-        // Not the header token ones
+        // Not the header token ones, which are the same for all the client configurations
         assertEquals("https://gateway", this.configuration.getHeaderTokenIssuer());
+    }
+
+    @Test
+    void contextSessionSelectsDefaultConfiguration() throws Exception
+    {
+        org.xwiki.contrib.oidc.auth.store.OIDCClientConfiguration defaultConfiguration = setUpWikiConfig();
+        when(defaultConfiguration.getUserInfoRefreshRate()).thenReturn(1000);
+
+        org.xwiki.contrib.oidc.auth.store.OIDCClientConfiguration selectedConfiguration =
+            mock(org.xwiki.contrib.oidc.auth.store.OIDCClientConfiguration.class);
+        when(this.oidcClientConfigurationStore.getOIDCClientConfiguration("selected"))
+            .thenReturn(selectedConfiguration);
+        when(selectedConfiguration.getUserInfoRefreshRate()).thenReturn(2000);
+        when(this.execution.getContext()).thenReturn(new ExecutionContext());
+        initializeHTTPSession();
+        this.configuration.setSessionAttribute(OIDCClientConfiguration.DEFAULT_CLIENT_CONFIGURATION_PROPERTY,
+            "selected");
+
+        // What the header token authentication does: select the default configuration in an OIDC session which only
+        // lives in the execution context
+        Map<String, Object> contextSession = new HashMap<>();
+        contextSession.put(OIDCClientConfiguration.DEFAULT_CLIENT_CONFIGURATION_PROPERTY,
+            this.configuration.getDefaultOIDCProviderName());
+        this.configuration.setContextOIDCSession(contextSession);
+
+        assertEquals("wiki", this.configuration.getDefaultOIDCProviderName());
+        assertEquals(1000, this.configuration.getUserInfoRefreshRate());
+
+        // Back to the configuration selected in the HTTP session
+        this.configuration.setContextOIDCSession(null);
+
+        assertEquals(2000, this.configuration.getUserInfoRefreshRate());
     }
 
     @Test

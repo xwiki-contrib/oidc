@@ -21,6 +21,7 @@ package org.xwiki.contrib.oidc.auth.internal;
 
 import java.text.ParseException;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -188,6 +189,27 @@ public class OIDCHeaderTokenAuthenticator
      *     unexpected type, issuer or audience, unknown key)
      */
     public XWikiUser authenticate(String token, XWikiContext context) throws OIDCHeaderTokenRejectedException
+    {
+        // Create or update the user with the settings of the default client configuration, whatever the one selected
+        // by the user (through the client configuration cookie, or the session): the sender of the token must not be
+        // able to choose the user and group settings applied to it (forbidden groups, group mapping, etc.). The
+        // selection is stored in an OIDC session that lives only in the execution context, so nothing is stored in the
+        // HTTP session either.
+        Map<String, Object> previousContextSession = this.configuration.getContextOIDCSession();
+        Map<String, Object> contextSession = new HashMap<>();
+        contextSession.put(OIDCClientConfiguration.DEFAULT_CLIENT_CONFIGURATION_PROPERTY,
+            this.configuration.getDefaultOIDCProviderName());
+        this.configuration.setContextOIDCSession(contextSession);
+
+        try {
+            return authenticateWithDefaultConfiguration(token, context);
+        } finally {
+            this.configuration.setContextOIDCSession(previousContextSession);
+        }
+    }
+
+    private XWikiUser authenticateWithDefaultConfiguration(String token, XWikiContext context)
+        throws OIDCHeaderTokenRejectedException
     {
         JWTClaimsSet claims;
         try {

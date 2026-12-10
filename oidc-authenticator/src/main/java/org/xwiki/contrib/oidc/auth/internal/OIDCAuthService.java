@@ -85,8 +85,6 @@ public class OIDCAuthService extends XWikiAuthServiceImpl implements XWikiAuthSe
 
     private static final String OIDC_SRID = "oidc.srid";
 
-    private static final String LOGOUT_ACTION = "logout";
-
     private static final String WWW_AUTHENTICATE = "WWW-Authenticate";
 
     /**
@@ -153,8 +151,9 @@ public class OIDCAuthService extends XWikiAuthServiceImpl implements XWikiAuthSe
     {
         // Authenticate the user from the access token set in an HTTP header by an authenticating gateway, if enabled.
         // When there is a token, it alone decides who the user of the request is (guest if the token is rejected),
-        // whatever the session contains.
-        if (this.configuration.isHeaderTokenEnabled() && !LOGOUT_ACTION.equals(context.getAction())) {
+        // whatever the session contains. The authentication is stateless, so this applies to logout requests too: there is
+        // nothing of the token to end, the access ends when the gateway stops sending a token.
+        if (this.configuration.isHeaderTokenEnabled()) {
             String token = this.headerTokenAuthenticator.getToken(context.getRequest());
             if (token != null) {
                 LOGGER.debug("Authenticating the user from the token set in an HTTP header");

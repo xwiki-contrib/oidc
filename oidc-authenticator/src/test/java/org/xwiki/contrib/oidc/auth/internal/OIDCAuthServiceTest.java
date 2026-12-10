@@ -198,6 +198,23 @@ class OIDCAuthServiceTest
     }
 
     @Test
+    void checkAuthFromHeaderTokenOnLogout() throws Exception
+    {
+        XWikiContext xcontext = this.oldcore.getXWikiContext();
+        XWikiRequest request = mock(XWikiRequest.class);
+        xcontext.setRequest(request);
+        xcontext.setAction("logout");
+        when(this.configuration.isHeaderTokenEnabled()).thenReturn(true);
+        when(this.headerTokenAuthenticator.getToken(request)).thenReturn("token");
+        XWikiUser user = new XWikiUser("xwiki:XWiki.user1");
+        when(this.headerTokenAuthenticator.authenticate("token", xcontext)).thenReturn(user);
+
+        // The authentication is stateless: there is nothing of the token to end at logout, so the token is used as on
+        // any other request
+        assertSame(user, this.authService.checkAuth(xcontext));
+    }
+
+    @Test
     void checkAuthFromRejectedHeaderToken() throws Exception
     {
         XWikiContext xcontext = this.oldcore.getXWikiContext();

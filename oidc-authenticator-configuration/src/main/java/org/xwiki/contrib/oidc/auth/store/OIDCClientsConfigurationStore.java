@@ -19,11 +19,14 @@
  */
 package org.xwiki.contrib.oidc.auth.store;
 
+import java.util.List;
+
 import org.xwiki.component.annotation.Role;
 
 /**
  * Give access to the wiki configuration shared by all the OpenID Connect clients (e.g. the default client
- * configuration to use).
+ * configuration to use). The settings of the authentication from a token set in an HTTP header are read from the main
+ * wiki, whatever the current wiki.
  *
  * @version $Id$
  * @since 2.28.0
@@ -41,4 +44,70 @@ public interface OIDCClientsConfigurationStore
      * @return the name of the default OIDC client configuration, or {@code null} if not set in the current wiki
      */
     String getDefaultClientConfiguration();
+
+    /**
+     * @return true if users should be authenticated from a token set in an HTTP header of the request (by an
+     *     authenticating gateway in front of XWiki, for example), {@code null} if not set in the main wiki
+     * @since 2.32.0
+     */
+    default Boolean getHeaderTokenEnabled()
+    {
+        return null;
+    }
+
+    /**
+     * @return the name of the HTTP header containing the token, or {@code null} if not set in the main wiki
+     * @since 2.32.0
+     */
+    default String getHeaderTokenName()
+    {
+        return null;
+    }
+
+    /**
+     * @return the URI of the JSON Web Key Set used to verify the signature of the token, or {@code null} if not set in
+     *     the main wiki
+     * @since 2.32.0
+     */
+    default String getHeaderTokenJWKSURI()
+    {
+        return null;
+    }
+
+    /**
+     * @return the expected issuer of the token, or {@code null} if not set in the main wiki
+     * @since 2.32.0
+     */
+    default String getHeaderTokenIssuer()
+    {
+        return null;
+    }
+
+    /**
+     * @return the accepted audiences of the token, or {@code null} if not set in the main wiki
+     * @since 2.32.0
+     */
+    default List<String> getHeaderTokenAudience()
+    {
+        return null;
+    }
+
+    /**
+     * @return the accepted algorithms of the token signature, or {@code null} if not set in the main wiki
+     * @since 2.32.0
+     */
+    default List<String> getHeaderTokenAlgorithms()
+    {
+        return null;
+    }
+
+    /**
+     * @return the issuer to associate with the users authenticated from the token, in place of the issuer of the
+     *     token, or {@code null} if not set in the main wiki
+     * @since 2.32.0
+     */
+    default String getHeaderTokenUserIssuer()
+    {
+        return null;
+    }
 }

@@ -33,7 +33,7 @@
   <packaging>jar</packaging>
   <description>Tools to manipulate the objects used by the authenticator client configurations</description>
   <properties>
-    <xwiki.jacoco.instructionRatio>0.41</xwiki.jacoco.instructionRatio>
+    <xwiki.jacoco.instructionRatio>0.43</xwiki.jacoco.instructionRatio>
   </properties>
 
   <dependencies>

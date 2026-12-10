@@ -1674,23 +1674,41 @@ public class OIDCClientConfiguration extends OIDCConfiguration
     }
 
     /**
-     * Get a setting of the authentication from an HTTP header token. Unlike the other settings, it's never taken from
-     * the request, the session or the client configuration selected by the user (through the client configuration
-     * cookie): only from the default client configuration of the wiki, or else from xwiki.properties. The sender of the
-     * token must not be able to choose how it's validated.
+     * Get a setting of the authentication from an HTTP header token. Unlike the other settings, it's configured for
+     * the whole wiki: it's never taken from the request, the session or a client configuration (which the user can
+     * select through the client configuration cookie), only from the OIDC clients configuration of the wiki, or else
+     * from xwiki.properties. The sender of the token must not be able to choose how it's validated.
      */
     private <T> T getHeaderTokenProperty(String key, Class<T> valueClass)
     {
-        org.xwiki.contrib.oidc.auth.store.OIDCClientConfiguration wikiClientConfiguration =
-            getWikiClientConfiguration(getDefaultOIDCProviderName());
-        if (wikiClientConfiguration != null) {
-            T wikiValue = getWikiConfigurationAttribute(wikiClientConfiguration, key, valueClass);
-            if (wikiValue != null) {
-                return wikiValue;
-            }
+        Object wikiValue = getWikiHeaderTokenProperty(key);
+        if (wikiValue != null) {
+            return valueClass.cast(wikiValue);
         }
 
         return this.configuration.getProperty(key, valueClass);
+    }
+
+    private Object getWikiHeaderTokenProperty(String key)
+    {
+        switch (key) {
+            case PROP_HEADERTOKEN_ENABLED:
+                return this.clientsConfigurationStore.getHeaderTokenEnabled();
+            case PROP_HEADERTOKEN_NAME:
+                return this.clientsConfigurationStore.getHeaderTokenName();
+            case PROP_HEADERTOKEN_JWKSURI:
+                return this.clientsConfigurationStore.getHeaderTokenJWKSURI();
+            case PROP_HEADERTOKEN_ISSUER:
+                return this.clientsConfigurationStore.getHeaderTokenIssuer();
+            case PROP_HEADERTOKEN_AUDIENCE:
+                return this.clientsConfigurationStore.getHeaderTokenAudience();
+            case PROP_HEADERTOKEN_ALGORITHMS:
+                return this.clientsConfigurationStore.getHeaderTokenAlgorithms();
+            case PROP_HEADERTOKEN_USERISSUER:
+                return this.clientsConfigurationStore.getHeaderTokenUserIssuer();
+            default:
+                return null;
+        }
     }
 
     /**
@@ -2217,7 +2235,10 @@ public class OIDCClientConfiguration extends OIDCConfiguration
         return fallbackProviderName;
     }
 
-    private String getDefaultOIDCProviderName()
+    /**
+     * @return the name of the default client configuration of the wiki, whatever the one selected by the user
+     */
+    String getDefaultOIDCProviderName()
     {
         // The wiki configuration takes precedence over xwiki.properties
         String providerName = this.clientsConfigurationStore.getDefaultClientConfiguration();
@@ -2364,27 +2385,6 @@ public class OIDCClientConfiguration extends OIDCConfiguration
                 break;
             case PROP_USERINFO_SKIP:
                 returnValue = clientConfiguration.getUserInfoSkip();
-                break;
-            case PROP_HEADERTOKEN_ENABLED:
-                returnValue = clientConfiguration.getHeaderTokenEnabled();
-                break;
-            case PROP_HEADERTOKEN_NAME:
-                returnValue = clientConfiguration.getHeaderTokenName();
-                break;
-            case PROP_HEADERTOKEN_JWKSURI:
-                returnValue = clientConfiguration.getHeaderTokenJWKSURI();
-                break;
-            case PROP_HEADERTOKEN_ISSUER:
-                returnValue = clientConfiguration.getHeaderTokenIssuer();
-                break;
-            case PROP_HEADERTOKEN_AUDIENCE:
-                returnValue = clientConfiguration.getHeaderTokenAudience();
-                break;
-            case PROP_HEADERTOKEN_ALGORITHMS:
-                returnValue = clientConfiguration.getHeaderTokenAlgorithms();
-                break;
-            case PROP_HEADERTOKEN_USERISSUER:
-                returnValue = clientConfiguration.getHeaderTokenUserIssuer();
                 break;
             case PROP_LOGOUT_REDIRECT_URL:
                 returnValue = clientConfiguration.getAfterLogoutURL();

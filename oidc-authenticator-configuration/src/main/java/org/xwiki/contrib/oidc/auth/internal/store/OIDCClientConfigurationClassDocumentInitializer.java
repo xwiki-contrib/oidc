@@ -119,20 +119,5 @@ public class OIDCClientConfigurationClassDocumentInitializer extends AbstractMan
             OIDCClientConfiguration.DEFAULT_TOKEN_STORAGE.name());
         xclass.addBooleanField(OIDCClientConfiguration.FIELD_SKIP_LOGOUT_ID_TOKEN,
             "Skip ID Token at logout", SELECT, false);
-        xclass.addBooleanField(OIDCClientConfiguration.FIELD_HEADER_TOKEN_ENABLED,
-            "Is authentication from an HTTP header token enabled ?", SELECT);
-        xclass.addTextField(OIDCClientConfiguration.FIELD_HEADER_TOKEN_NAME, "HTTP header containing the token", 255);
-        xclass.addTextField(OIDCClientConfiguration.FIELD_HEADER_TOKEN_JWKS_URI,
-            "JSON Web Key Set URI used to verify the HTTP header token", 255);
-        xclass.addTextField(OIDCClientConfiguration.FIELD_HEADER_TOKEN_ISSUER, "Expected issuer of the HTTP header token",
-            255);
-        xclass.addTextAreaField(OIDCClientConfiguration.FIELD_HEADER_TOKEN_AUDIENCE,
-            "Accepted audiences of the HTTP header token", 50, 5, TextAreaClass.EditorType.PURE_TEXT,
-            TextAreaClass.ContentType.PURE_TEXT);
-        xclass.addTextAreaField(OIDCClientConfiguration.FIELD_HEADER_TOKEN_ALGORITHMS,
-            "Accepted signature algorithms of the HTTP header token", 50, 5, TextAreaClass.EditorType.PURE_TEXT,
-            TextAreaClass.ContentType.PURE_TEXT);
-        xclass.addTextField(OIDCClientConfiguration.FIELD_HEADER_TOKEN_USER_ISSUER,
-            "Issuer associated with the users authenticated from the HTTP header token", 255);
     }
 }
