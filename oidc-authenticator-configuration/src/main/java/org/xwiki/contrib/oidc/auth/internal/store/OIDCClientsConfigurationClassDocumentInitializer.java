@@ -80,7 +80,7 @@ public class OIDCClientsConfigurationClassDocumentInitializer extends AbstractMa
      *
      * @since 2.32.0
      */
-    public static final String FIELD_EXTERNAL_TOKEN_NAME = "externalTokenName";
+    public static final String FIELD_EXTERNAL_TOKEN_HEADER = "externalTokenHeader";
 
     /**
      * The name of the property containing the URI of the JSON Web Key Set used to verify the signature of the token.
@@ -136,7 +136,7 @@ public class OIDCClientsConfigurationClassDocumentInitializer extends AbstractMa
         // configuration selected by the user
         xclass.addBooleanField(FIELD_EXTERNAL_TOKEN_ENABLED, "Is authentication from an external token enabled ?",
             "select");
-        xclass.addTextField(FIELD_EXTERNAL_TOKEN_NAME, "HTTP header containing the token", 255);
+        xclass.addTextField(FIELD_EXTERNAL_TOKEN_HEADER, "HTTP header containing the token", 255);
         xclass.addTextField(FIELD_EXTERNAL_TOKEN_JWKS_URI, "JSON Web Key Set URI used to verify the external token",
             255);
         xclass.addTextField(FIELD_EXTERNAL_TOKEN_ISSUER, "Expected issuer of the external token", 255);

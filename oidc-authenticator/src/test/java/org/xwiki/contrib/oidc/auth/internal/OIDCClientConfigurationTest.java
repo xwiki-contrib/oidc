@@ -482,7 +482,7 @@ class OIDCClientConfigurationTest
     void getExternalTokenFromXWikiProperties()
     {
         assertFalse(this.configuration.isExternalTokenEnabled());
-        assertNull(this.configuration.getExternalTokenName());
+        assertNull(this.configuration.getExternalTokenHeader());
         assertNull(this.configuration.getExternalTokenJWKSURI());
         assertNull(this.configuration.getExternalTokenIssuer());
         assertEquals(List.of(), this.configuration.getExternalTokenAudience());
@@ -490,7 +490,7 @@ class OIDCClientConfigurationTest
         assertNull(this.configuration.getExternalTokenUserIssuer());
 
         this.sourceConfiguration.setProperty(OIDCClientConfiguration.PROP_EXTERNALTOKEN_ENABLED, true);
-        this.sourceConfiguration.setProperty(OIDCClientConfiguration.PROP_EXTERNALTOKEN_NAME, " X-Token ");
+        this.sourceConfiguration.setProperty(OIDCClientConfiguration.PROP_EXTERNALTOKEN_HEADER, " X-Token ");
         this.sourceConfiguration.setProperty(OIDCClientConfiguration.PROP_EXTERNALTOKEN_JWKSURI, "https://gateway/jwks");
         this.sourceConfiguration.setProperty(OIDCClientConfiguration.PROP_EXTERNALTOKEN_ISSUER, "https://gateway");
         this.sourceConfiguration.setProperty(OIDCClientConfiguration.PROP_EXTERNALTOKEN_AUDIENCE, List.of("a1", "a2"));
@@ -498,7 +498,7 @@ class OIDCClientConfigurationTest
         this.sourceConfiguration.setProperty(OIDCClientConfiguration.PROP_EXTERNALTOKEN_USERISSUER, "https://idp");
 
         assertTrue(this.configuration.isExternalTokenEnabled());
-        assertEquals("X-Token", this.configuration.getExternalTokenName());
+        assertEquals("X-Token", this.configuration.getExternalTokenHeader());
         assertEquals("https://gateway/jwks", this.configuration.getExternalTokenJWKSURI());
         assertEquals("https://gateway", this.configuration.getExternalTokenIssuer());
         assertEquals(List.of("a1", "a2"), this.configuration.getExternalTokenAudience());
@@ -518,7 +518,7 @@ class OIDCClientConfigurationTest
 
         // Set in the OIDC clients configuration of the wiki
         when(this.clientsConfigurationStore.getExternalTokenEnabled()).thenReturn(false);
-        when(this.clientsConfigurationStore.getExternalTokenName()).thenReturn(" X-Wiki-Token ");
+        when(this.clientsConfigurationStore.getExternalTokenHeader()).thenReturn(" X-Wiki-Token ");
         when(this.clientsConfigurationStore.getExternalTokenJWKSURI()).thenReturn("https://wiki-gateway/jwks");
         when(this.clientsConfigurationStore.getExternalTokenIssuer()).thenReturn("https://wiki-gateway");
         when(this.clientsConfigurationStore.getExternalTokenAudience()).thenReturn(List.of("xwiki"));
@@ -526,7 +526,7 @@ class OIDCClientConfigurationTest
         when(this.clientsConfigurationStore.getExternalTokenUserIssuer()).thenReturn("https://wiki-idp");
 
         assertFalse(this.configuration.isExternalTokenEnabled());
-        assertEquals("X-Wiki-Token", this.configuration.getExternalTokenName());
+        assertEquals("X-Wiki-Token", this.configuration.getExternalTokenHeader());
         assertEquals("https://wiki-gateway/jwks", this.configuration.getExternalTokenJWKSURI());
         assertEquals("https://wiki-gateway", this.configuration.getExternalTokenIssuer());
         assertEquals(List.of("xwiki"), this.configuration.getExternalTokenAudience());

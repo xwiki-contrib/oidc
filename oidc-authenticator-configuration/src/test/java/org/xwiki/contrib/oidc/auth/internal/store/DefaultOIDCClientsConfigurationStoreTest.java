@@ -157,7 +157,7 @@ class DefaultOIDCClientsConfigurationStoreTest
     void getExternalTokenWhenNotSet()
     {
         assertNull(this.store.getExternalTokenEnabled());
-        assertNull(this.store.getExternalTokenName());
+        assertNull(this.store.getExternalTokenHeader());
         assertNull(this.store.getExternalTokenJWKSURI());
         assertNull(this.store.getExternalTokenIssuer());
         assertNull(this.store.getExternalTokenAudience());
@@ -169,7 +169,8 @@ class DefaultOIDCClientsConfigurationStoreTest
     void getExternalTokenFromMainWiki()
     {
         setEnabled(this.mainObject, 1);
-        setValue(this.mainObject, OIDCClientsConfigurationClassDocumentInitializer.FIELD_EXTERNAL_TOKEN_NAME, "X-Token");
+        setValue(this.mainObject, OIDCClientsConfigurationClassDocumentInitializer.FIELD_EXTERNAL_TOKEN_HEADER,
+            "X-Token");
         setValue(this.mainObject, OIDCClientsConfigurationClassDocumentInitializer.FIELD_EXTERNAL_TOKEN_JWKS_URI,
             "https://gateway/jwks");
         setValue(this.mainObject, OIDCClientsConfigurationClassDocumentInitializer.FIELD_EXTERNAL_TOKEN_ISSUER,
@@ -183,7 +184,7 @@ class DefaultOIDCClientsConfigurationStoreTest
             "https://idp");
 
         assertTrue(this.store.getExternalTokenEnabled());
-        assertEquals("X-Token", this.store.getExternalTokenName());
+        assertEquals("X-Token", this.store.getExternalTokenHeader());
         assertEquals("https://gateway/jwks", this.store.getExternalTokenJWKSURI());
         assertEquals("https://gateway", this.store.getExternalTokenIssuer());
         assertEquals(List.of("a1", "a2"), this.store.getExternalTokenAudience());

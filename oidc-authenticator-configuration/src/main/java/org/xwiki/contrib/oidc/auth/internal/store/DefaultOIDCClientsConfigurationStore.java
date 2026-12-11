@@ -93,9 +93,9 @@ public class DefaultOIDCClientsConfigurationStore implements OIDCClientsConfigur
     }
 
     @Override
-    public String getExternalTokenName()
+    public String getExternalTokenHeader()
     {
-        return getMainWikiValue(OIDCClientsConfigurationClassDocumentInitializer.FIELD_EXTERNAL_TOKEN_NAME);
+        return getMainWikiValue(OIDCClientsConfigurationClassDocumentInitializer.FIELD_EXTERNAL_TOKEN_HEADER);
     }
 
     @Override

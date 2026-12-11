@@ -137,7 +137,7 @@ public class OIDCExternalTokenAuthenticator
      */
     public String getToken(HttpServletRequest request)
     {
-        String configuredName = this.configuration.getExternalTokenName();
+        String configuredHeader = this.configuration.getExternalTokenHeader();
         String headerName = getHeaderName();
 
         String value = StringUtils.trimToNull(request.getHeader(headerName));
@@ -161,7 +161,7 @@ public class OIDCExternalTokenAuthenticator
 
         // The standard Authorization header requires an authentication scheme (RFC 9110 §11.6.2): only a header
         // configured for a gateway can contain the token alone
-        if (configuredName == null) {
+        if (configuredHeader == null) {
             this.logger.debug("Ignoring the HTTP header [{}] since it has no [{}] scheme", headerName,
                 BEARER_SCHEME);
 
@@ -173,9 +173,9 @@ public class OIDCExternalTokenAuthenticator
 
     private String getHeaderName()
     {
-        String name = this.configuration.getExternalTokenName();
+        String header = this.configuration.getExternalTokenHeader();
 
-        return name != null ? name : OIDCClientConfiguration.DEFAULT_EXTERNALTOKEN_NAME;
+        return header != null ? header : OIDCClientConfiguration.DEFAULT_EXTERNALTOKEN_HEADER;
     }
 
     /**

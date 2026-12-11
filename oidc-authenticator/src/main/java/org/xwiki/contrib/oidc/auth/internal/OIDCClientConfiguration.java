@@ -472,14 +472,14 @@ public class OIDCClientConfiguration extends OIDCConfiguration
      *
      * @since 2.32.0
      */
-    public static final String PROP_EXTERNALTOKEN_NAME = PROPPREFIX_EXTERNALTOKEN + "name";
+    public static final String PROP_EXTERNALTOKEN_HEADER = PROPPREFIX_EXTERNALTOKEN + "header";
 
     /**
-     * The name of the HTTP header containing the token when {@link #PROP_EXTERNALTOKEN_NAME} is not set.
+     * The name of the HTTP header containing the token when {@link #PROP_EXTERNALTOKEN_HEADER} is not set.
      *
      * @since 2.32.0
      */
-    public static final String DEFAULT_EXTERNALTOKEN_NAME = "Authorization";
+    public static final String DEFAULT_EXTERNALTOKEN_HEADER = "Authorization";
 
     /**
      * The URI of the JSON Web Key Set containing the public keys used to verify the signature of the token. It must use
@@ -1620,9 +1620,9 @@ public class OIDCClientConfiguration extends OIDCConfiguration
      *     which case the token is expected in the standard {@code Authorization: Bearer <token>} header
      * @since 2.32.0
      */
-    public String getExternalTokenName()
+    public String getExternalTokenHeader()
     {
-        return StringUtils.trimToNull(getExternalTokenProperty(PROP_EXTERNALTOKEN_NAME, String.class));
+        return StringUtils.trimToNull(getExternalTokenProperty(PROP_EXTERNALTOKEN_HEADER, String.class));
     }
 
     /**
@@ -1694,8 +1694,8 @@ public class OIDCClientConfiguration extends OIDCConfiguration
         switch (key) {
             case PROP_EXTERNALTOKEN_ENABLED:
                 return this.clientsConfigurationStore.getExternalTokenEnabled();
-            case PROP_EXTERNALTOKEN_NAME:
-                return this.clientsConfigurationStore.getExternalTokenName();
+            case PROP_EXTERNALTOKEN_HEADER:
+                return this.clientsConfigurationStore.getExternalTokenHeader();
             case PROP_EXTERNALTOKEN_JWKSURI:
                 return this.clientsConfigurationStore.getExternalTokenJWKSURI();
             case PROP_EXTERNALTOKEN_ISSUER:

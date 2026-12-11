@@ -59,7 +59,7 @@ public interface OIDCClientsConfigurationStore
      * @return the name of the HTTP header containing the token, or {@code null} if not set in the main wiki
      * @since 2.32.0
      */
-    default String getExternalTokenName()
+    default String getExternalTokenHeader()
     {
         return null;
     }

@@ -102,7 +102,7 @@ class OIDCExternalTokenAuthenticatorTest
         this.context = mock(XWikiContext.class);
         when(this.context.getWikiId()).thenReturn("xwiki");
 
-        when(this.configuration.getExternalTokenName()).thenReturn(HEADER);
+        when(this.configuration.getExternalTokenHeader()).thenReturn(HEADER);
         when(this.configuration.getUserInfoRefreshRate()).thenReturn(600000);
     }
 
@@ -149,7 +149,7 @@ class OIDCExternalTokenAuthenticatorTest
     @Test
     void getTokenFromConfiguredAuthorizationHeader()
     {
-        when(this.configuration.getExternalTokenName()).thenReturn(AUTHORIZATION);
+        when(this.configuration.getExternalTokenHeader()).thenReturn(AUTHORIZATION);
 
         // Configuring the Authorization header explicitly is a gateway integration too
         assertEquals("token", getToken(AUTHORIZATION, "Bearer token"));
@@ -160,7 +160,7 @@ class OIDCExternalTokenAuthenticatorTest
     @Test
     void getTokenFromStandardAuthorizationHeader()
     {
-        when(this.configuration.getExternalTokenName()).thenReturn(null);
+        when(this.configuration.getExternalTokenHeader()).thenReturn(null);
 
         // No header configured: only the standard "Authorization: Bearer <token>" (RFC 6750 §2.1)
         assertEquals("token", getToken(AUTHORIZATION, "Bearer token"));
