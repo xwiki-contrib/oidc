@@ -378,6 +378,9 @@ public class OIDCAuthService extends XWikiAuthServiceImpl implements XWikiAuthSe
 
         // Prompt
         requestBuilder.prompt(prompt);
+        // Remember if the user is not supposed to see anything of this authorization, in which case any failure should
+        // send the user back to the initial request instead of displaying an error
+        this.configuration.setSessionSilent(prompt != null && prompt.contains(Prompt.Type.NONE));
 
         // PKCE
         CodeVerifier codeVerifier = new CodeVerifier();

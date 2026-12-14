@@ -96,6 +96,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -342,12 +343,41 @@ class CallbackOIDCEndpointTest
      */
     private void startAuthorization(String state, String nonce, CodeVerifier codeVerifier, URI successURI)
     {
+        startAuthorization(state, nonce, codeVerifier, successURI, false);
+    }
+
+    /**
+     * Simulate what is stored in the session when a silent authentication ({@code prompt=none}) is started.
+     */
+    private void startSilentAuthorization()
+    {
+        startAuthorization(STATE, NONCE, new CodeVerifier(), SUCCESS_URI, true);
+    }
+
+    private void startAuthorization(String state, String nonce, CodeVerifier codeVerifier, URI successURI,
+        boolean silent)
+    {
         this.configuration.resetOIDCSession();
         this.configuration.setSessionState(state);
         this.configuration.setSessionNonce(nonce);
         this.configuration.setSessionCodeVerifier(codeVerifier);
         this.configuration.setSuccessRedirectURI(successURI);
+        this.configuration.setSessionSilent(silent);
         this.configuration.savePendingAuthorization(state);
+    }
+
+    /**
+     * Make sure a failed silent authentication sent the user back to the initial request, unauthenticated, without
+     * anything left from the authentication in the session, and that no other silent authentication will be attempted.
+     */
+    private void assertSilentAuthenticationFailed(Response response)
+    {
+        assertEquals(SUCCESS_URI, response.toHTTPResponse().getLocation());
+        assertNotAuthenticated();
+        assertNull(this.configuration.getAccessToken());
+        assertFalse(this.configuration.isSessionSilent());
+        verify(this.silentReauthentication).forget();
+        verify(this.silentReauthentication, never()).onLogin();
     }
 
     private void assertErrorResponse(int code, String description, Response response)
@@ -626,6 +656,65 @@ class CallbackOIDCEndpointTest
      * user goes back to the initial request, still unauthenticated, and no other silent authentication is attempted.
      */
     @Test
+    void callbackWithLoginRequiredWhenSilent() throws Exception
+    {
+        startSilentAuthorization();
+
+        assertSilentAuthenticationFailed(callback("error=login_required&state=" + STATE));
+    }
+
+    /**
+     * Any error sent back by the provider for a silent authentication (a provider not supporting {@code prompt=none},
+     * for example) must send the user back to the initial request instead of displaying an error.
+     */
+    @Test
+    void callbackWithUnexpectedErrorWhenSilent() throws Exception
+    {
+        startSilentAuthorization();
+
+        assertSilentAuthenticationFailed(callback("error=invalid_request&state=" + STATE));
+    }
+
+    /**
+     * A failure after the provider accepted to silently authenticate the user must also send the user back to the
+     * initial request.
+     */
+    @Test
+    void callbackWithWrongIssuerWhenSilent() throws Exception
+    {
+        startSilentAuthorization();
+
+        assertSilentAuthenticationFailed(callback("state=" + STATE + "&iss=" + OTHER_ISSUER
+            + "&token_type=Bearer&access_token=myaccesstoken&id_token=" + signedIDToken(claims().build()).serialize()));
+    }
+
+    @Test
+    void callbackWithExpiredIDTokenWhenSilent() throws Exception
+    {
+        startSilentAuthorization();
+
+        JWT idToken = signedIDToken(claims().expirationTime(new Date(System.currentTimeMillis() - 3600000L)).build());
+
+        assertSilentAuthenticationFailed(callbackWithIDToken(idToken));
+    }
+
+    @Test
+    void callbackWithValidIDTokenWhenSilent() throws Exception
+    {
+        startSilentAuthorization();
+
+        Response response = callbackWithIDToken(signedIDToken(claims().build()));
+
+        assertEquals(SUCCESS_URI, response.toHTTPResponse().getLocation());
+        verify(this.httpSession).setAttribute(eq(SecurityRequestWrapper.PRINCIPAL_SESSION_KEY), any());
+        verify(this.silentReauthentication).onLogin();
+        verify(this.silentReauthentication, never()).forget();
+    }
+
+    /**
+     * An interactive authentication is not concerned by the silent re-authentication.
+     */
+    @Test
     void callbackWithLoginRequired() throws Exception
     {
         startAuthorization(STATE, NONCE, new CodeVerifier(), SUCCESS_URI);
@@ -634,8 +723,7 @@ class CallbackOIDCEndpointTest
 
         assertEquals(SUCCESS_URI, response.toHTTPResponse().getLocation());
         assertNotAuthenticated();
-        verify(this.silentReauthentication).forget();
-        verify(this.silentReauthentication, never()).onLogin();
+        verify(this.silentReauthentication, never()).forget();
     }
 
     @Test
@@ -786,6 +874,30 @@ class CallbackOIDCEndpointTest
         assertAuthenticatedOIDCSession(oidcSession);
         // The OAuth2 authorization did not authenticate anyone
         assertNotAuthenticated();
+    }
+
+    /**
+     * An error of the OAuth2 authorization of a client configuration has nothing to do with the authentication.
+     */
+    @Test
+    void callbackWithOAuth2AuthorizationError() throws Exception
+    {
+        Map<String, Object> oidcSession = authenticatedOIDCSession();
+
+        Map<String, Object> authorization = new HashMap<>();
+        authorization.put(OIDCClientConfiguration.PROP_STATE, STATE);
+        authorization.put(OIDCClientConfiguration.DEFAULT_CLIENT_CONFIGURATION_PROPERTY, OAUTH2_CONFIGURATION);
+        authorization.put(OIDCClientConfiguration.PROP_IS_USED_FOR_AUTHENTICATION, false);
+        authorization.put(OIDCClientConfiguration.PROP_INITIAL_REQUEST, OTHER_SUCCESS_URI);
+        Map<String, Map<String, Object>> pendingAuthorizations = new LinkedHashMap<>();
+        pendingAuthorizations.put(STATE, authorization);
+        oidcSession.put(OIDCClientConfiguration.PROP_SESSION_PENDING_AUTHORIZATIONS, pendingAuthorizations);
+
+        Response response = callback("error=login_required&state=" + STATE);
+
+        assertEquals(OTHER_SUCCESS_URI, response.toHTTPResponse().getLocation());
+        assertAuthenticatedOIDCSession(oidcSession);
+        verify(this.silentReauthentication, never()).forget();
     }
 
     /**

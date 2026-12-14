@@ -222,6 +222,7 @@ class OIDCAuthServiceTest
         assertTrue(redirect.startsWith("http://provider/authorize?"), redirect);
         assertTrue(redirect.contains("prompt=none"), redirect);
         assertTrue(redirect.contains("client_id=" + CLIENT_ID), redirect);
+        verify(this.configuration).setSessionSilent(true);
     }
 
     @Test

@@ -429,6 +429,14 @@ public class OIDCClientConfiguration extends OIDCConfiguration
     public static final String PROP_STATE = "oidc.state";
 
     /**
+     * The OIDC session attribute indicating that the authorization was started without any interaction with the user
+     * (the provider was asked to answer right away, with {@code prompt=none}).
+     *
+     * @since 2.31.0
+     */
+    public static final String PROP_SESSION_SILENT = "oidc.silent";
+
+    /**
      * @since 2.8.7
      */
     public static final String PROP_NONCE = "oidc.nonce";
@@ -1383,6 +1391,24 @@ public class OIDCClientConfiguration extends OIDCConfiguration
     public String getSessionState()
     {
         return getSessionAttribute(PROP_STATE);
+    }
+
+    /**
+     * @return true if the current authorization was started without any interaction with the user
+     * @since 2.31.0
+     */
+    public boolean isSessionSilent()
+    {
+        return Boolean.TRUE.equals(getSessionAttribute(PROP_SESSION_SILENT));
+    }
+
+    /**
+     * @param silent true if the current authorization is started without any interaction with the user
+     * @since 2.31.0
+     */
+    public void setSessionSilent(boolean silent)
+    {
+        setSessionAttribute(PROP_SESSION_SILENT, silent ? Boolean.TRUE : null);
     }
 
     /**
