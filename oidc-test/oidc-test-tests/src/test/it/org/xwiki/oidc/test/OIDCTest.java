@@ -26,6 +26,7 @@ import java.util.Arrays;
 import org.junit.BeforeClass;
 import org.junit.Test;
 import org.openqa.selenium.By;
+import org.xwiki.contrib.oidc.auth.internal.OIDCSilentReauthentication;
 import org.xwiki.contrib.oidc.auth.internal.endpoint.CallbackOIDCEndpoint;
 import org.xwiki.contrib.oidc.provider.internal.store.BaseObjectOIDCClient;
 import org.xwiki.contrib.oidc.provider.internal.store.OIDCProviderClientsInitializer;
@@ -43,6 +44,7 @@ import org.xwiki.test.ui.po.ViewPage;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.assertNull;
 
 /**
@@ -178,6 +180,11 @@ public class OIDCTest extends AbstractTest
        return gotoHome();
     }
 
+    private boolean hasSilentReauthenticationCookie()
+    {
+        return getUtil().getDriver().manage().getCookieNamed(OIDCSilentReauthentication.COOKIE_NAME) != null;
+    }
+
     private String getCurrentUserReference()
     {
         return getUtil().getDriver().findElementWithoutWaiting(By.tagName("html"))
@@ -231,6 +238,18 @@ public class OIDCTest extends AbstractTest
         // Make sure the we are authenticated and we get the expected id on client side
         assertEquals("xwiki:XWiki.127001-provideruser", getCurrentUserReference());
 
+        // The client remembers that the browser was authenticated through OpenID Connect
+        assertTrue(hasSilentReauthenticationCookie());
+
+        // Simulate an expired session on the client
+        getUtil().getDriver().manage().deleteCookieNamed("JSESSIONID");
+
+        // Coming back on a public page silently authenticates the user again, since the provider session is still
+        // alive
+        gotoHome(0);
+        assertEquals(getHomeURL(0), getUtil().getDriver().getCurrentUrl());
+        assertEquals("xwiki:XWiki.127001-provideruser", getCurrentUserReference());
+
         // Log out on the client
         switchExecutor(0);
         logout();
@@ -240,6 +259,9 @@ public class OIDCTest extends AbstractTest
 
         // Make sure we are logged out of the client
         assertNull(getCurrentUserReference());
+
+        // The user must not be silently authenticated again
+        assertFalse(hasSilentReauthenticationCookie());
 
         // Make sure we are logged out of the provider too
         gotoHome(1);
