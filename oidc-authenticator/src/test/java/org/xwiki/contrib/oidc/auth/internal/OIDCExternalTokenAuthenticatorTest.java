@@ -101,6 +101,7 @@ class OIDCExternalTokenAuthenticatorTest
     {
         this.context = mock(XWikiContext.class);
         when(this.context.getWikiId()).thenReturn("xwiki");
+        when(this.context.getMainXWiki()).thenReturn("xwiki");
 
         when(this.configuration.getExternalTokenHeader()).thenReturn(HEADER);
         when(this.configuration.getUserInfoRefreshRate()).thenReturn(600000);
@@ -108,8 +109,9 @@ class OIDCExternalTokenAuthenticatorTest
 
     private void token(String subject) throws Exception
     {
-        // An access token does not always have the audience and issue date required in an ID token
-        JWTClaimsSet claims = new JWTClaimsSet.Builder().issuer(ISSUER).subject(subject)
+        // The validator requires the audience, but an access token does not always have the issue date required in
+        // an ID token
+        JWTClaimsSet claims = new JWTClaimsSet.Builder().issuer(ISSUER).subject(subject).audience("xwiki")
             .expirationTime(new Date(System.currentTimeMillis() + 60000)).claim("email", subject + "@example.com")
             .build();
         when(this.validator.validate(subject + "-token")).thenReturn(claims);
@@ -188,7 +190,7 @@ class OIDCExternalTokenAuthenticatorTest
 
         assertEquals(principal.getName(), user.getFullName());
         verify(this.users).updateUser(argThat(i -> ISSUER.equals(i.getIssuer().getValue())
-            && i.getAudience().get(0).getValue().equals(ISSUER) && i.getIssueTime() != null),
+            && i.getAudience().get(0).getValue().equals("xwiki") && i.getIssueTime() != null),
             argThat(i -> "user1@example.com".equals(i.getEmailAddress())));
         verify(this.observation)
             .notify(argThat(e -> e instanceof UserAuthenticatedEvent
@@ -271,7 +273,27 @@ class OIDCExternalTokenAuthenticatorTest
     }
 
     @Test
-    void authenticateInAnotherWiki() throws Exception
+    void authenticateInSubwiki() throws Exception
+    {
+        token("user1");
+        SimplePrincipal principal = user("user1");
+        when(this.context.getWikiId()).thenReturn("subwiki");
+
+        XWikiUser user = this.authenticator.authenticate("user1-token", this.context);
+
+        assertEquals(principal.getName(), user.getFullName());
+
+        // The global user is searched, created or updated in the main wiki, with the configuration of the main wiki,
+        // then the wiki of the request is restored
+        InOrder inOrder = inOrder(this.context, this.configuration, this.users);
+        inOrder.verify(this.context).setWikiId("xwiki");
+        inOrder.verify(this.configuration).getDefaultOIDCProviderName();
+        inOrder.verify(this.users).updateUser(any(), any());
+        inOrder.verify(this.context).setWikiId("subwiki");
+    }
+
+    @Test
+    void authenticateInMainWikiThenSubwiki() throws Exception
     {
         token("user1");
         user("user1");
@@ -280,8 +302,20 @@ class OIDCExternalTokenAuthenticatorTest
         when(this.context.getWikiId()).thenReturn("subwiki");
         this.authenticator.authenticate("user1-token", this.context);
 
-        // The configuration (and so the user update) can be different in another wiki
-        verify(this.users, times(2)).updateUser(any(), any());
+        // The user is the same global user whatever the wiki of the request
+        verify(this.users).updateUser(any(), any());
+    }
+
+    @Test
+    void authenticateRestoresWikiWhenTokenIsRejected() throws Exception
+    {
+        when(this.context.getWikiId()).thenReturn("subwiki");
+        when(this.validator.validate("forged")).thenThrow(new BadJWTException("Invalid signature"));
+
+        assertThrows(OIDCExternalTokenRejectedException.class,
+            () -> this.authenticator.authenticate("forged", this.context));
+
+        verify(this.context).setWikiId("subwiki");
     }
 
     @Test

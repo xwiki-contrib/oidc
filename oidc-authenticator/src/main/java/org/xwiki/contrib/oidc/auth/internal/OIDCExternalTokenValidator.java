@@ -67,11 +67,11 @@ public class OIDCExternalTokenValidator
 {
     /**
      * The algorithms accepted when none is configured: the asymmetric ones, since the verification keys come from a
-     * public JSON Web Key Set.
+     * public JSON Web Key Set, except the EdDSA ones, which are not supported.
      */
     static final Set<JWSAlgorithm> DEFAULT_ALGORITHMS = new LinkedHashSet<>(Arrays.asList(JWSAlgorithm.RS256,
         JWSAlgorithm.RS384, JWSAlgorithm.RS512, JWSAlgorithm.PS256, JWSAlgorithm.PS384, JWSAlgorithm.PS512,
-        JWSAlgorithm.ES256, JWSAlgorithm.ES384, JWSAlgorithm.ES512, JWSAlgorithm.EdDSA, JWSAlgorithm.Ed25519));
+        JWSAlgorithm.ES256, JWSAlgorithm.ES384, JWSAlgorithm.ES512));
 
     /**
      * The type of JWT access tokens (RFC 9068).
@@ -166,6 +166,12 @@ public class OIDCExternalTokenValidator
                 // An HMAC key is a shared secret, it cannot come from a public JSON Web Key Set
                 throw new JOSEException("The HMAC algorithm [" + algorithm + "] is not supported, the token must be"
                     + " signed with an asymmetric algorithm");
+            }
+            if (JWSAlgorithm.Family.ED.contains(algorithm)) {
+                // The key selector cannot use the Octet Key Pair keys of these algorithms (they cannot be converted to
+                // a Java key), and their verifier needs an optional dependency (Tink): every token would be rejected
+                throw new JOSEException(String.format("The EdDSA algorithm [%s] cannot be used to verify the token,"
+                    + " it must be signed with an RSA or ECDSA algorithm", algorithm));
             }
             algorithms.add(algorithm);
         }

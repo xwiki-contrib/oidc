@@ -231,6 +231,27 @@ class OIDCExternalTokenValidatorTest
             + " algorithm", exception.getMessage());
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = { "EdDSA", "Ed25519" })
+    void validateWithEdDSAAlgorithm(String algorithm) throws Exception
+    {
+        when(this.configuration.getExternalTokenAlgorithms()).thenReturn(Arrays.asList("RS256", algorithm));
+
+        String token = sign(claims().build());
+
+        JOSEException exception = assertThrows(JOSEException.class, () -> this.validator.validate(token));
+        assertEquals("The EdDSA algorithm [" + algorithm + "] cannot be used to verify the token, it must be signed"
+            + " with an RSA or ECDSA algorithm", exception.getMessage());
+    }
+
+    @Test
+    void defaultAlgorithmsAreSupported()
+    {
+        // Every default algorithm must be usable with the keys of a JSON Web Key Set
+        assertTrue(OIDCExternalTokenValidator.DEFAULT_ALGORITHMS.stream()
+            .allMatch(a -> JWSAlgorithm.Family.RSA.contains(a) || JWSAlgorithm.Family.EC.contains(a)));
+    }
+
     @Test
     void validateWithoutJWKSURI() throws Exception
     {

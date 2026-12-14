@@ -20,7 +20,6 @@
 package org.xwiki.contrib.oidc.auth.internal;
 
 import java.text.ParseException;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
@@ -57,6 +56,9 @@ import com.xpn.xwiki.user.api.XWikiUser;
  * The authentication is stateless, as for any OAuth protected resource: each request is authenticated from the token it
  * carries, and nothing is stored in the HTTP session. To avoid updating the user on every request, the users
  * authenticated from a token are remembered (by issuer and subject) until the user information refresh rate expires.
+ * <p>
+ * The users authenticated from a token are global users, whatever the wiki of the request: they are searched, created
+ * and updated in the main wiki, with the settings of the main wiki.
  *
  * @version $Id$
  * @since 2.32.0
@@ -190,6 +192,21 @@ public class OIDCExternalTokenAuthenticator
      */
     public XWikiUser authenticate(String token, XWikiContext context) throws OIDCExternalTokenRejectedException
     {
+        // The users are created in the main wiki: search them there too (or a request sent to a subwiki would not
+        // find the existing account and would create another one), with the configuration of the main wiki (a subwiki
+        // administrator must not control the settings applied to global users)
+        String currentWiki = context.getWikiId();
+        context.setWikiId(context.getMainXWiki());
+
+        try {
+            return authenticateInMainWiki(token);
+        } finally {
+            context.setWikiId(currentWiki);
+        }
+    }
+
+    private XWikiUser authenticateInMainWiki(String token) throws OIDCExternalTokenRejectedException
+    {
         // Create or update the user with the settings of the default client configuration, whatever the one selected
         // by the user (through the client configuration cookie, or the session): the sender of the token must not be
         // able to choose the user and group settings applied to it (forbidden groups, group mapping, etc.). The
@@ -202,13 +219,13 @@ public class OIDCExternalTokenAuthenticator
         this.configuration.setContextOIDCSession(contextSession);
 
         try {
-            return authenticateWithDefaultConfiguration(token, context);
+            return authenticateWithDefaultConfiguration(token);
         } finally {
             this.configuration.setContextOIDCSession(previousContextSession);
         }
     }
 
-    private XWikiUser authenticateWithDefaultConfiguration(String token, XWikiContext context)
+    private XWikiUser authenticateWithDefaultConfiguration(String token)
         throws OIDCExternalTokenRejectedException
     {
         JWTClaimsSet claims;
@@ -229,7 +246,7 @@ public class OIDCExternalTokenAuthenticator
             return null;
         }
 
-        String key = context.getWikiId() + '\n' + claims.getIssuer() + '\n' + claims.getSubject();
+        String key = claims.getIssuer() + '\n' + claims.getSubject();
 
         String name = getCachedUser(key);
         if (name == null) {
@@ -301,8 +318,8 @@ public class OIDCExternalTokenAuthenticator
             json.put(JWTClaimNames.ISSUER, userIssuer);
         }
 
-        // The ID token claims set requires claims which are optional in a JWT, and not used to identify the user
-        json.putIfAbsent(JWTClaimNames.AUDIENCE, Collections.singletonList(claims.getIssuer()));
+        // The ID token claims set requires an issue date, which is optional in a JWT (the audience it also requires is
+        // always there, since the validator requires the configured audience)
         json.putIfAbsent(JWTClaimNames.ISSUED_AT, System.currentTimeMillis() / 1000);
 
         return JWTClaimsSet.parse(json);
