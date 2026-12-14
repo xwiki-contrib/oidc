@@ -22,6 +22,7 @@ package org.xwiki.contrib.oidc.auth.internal;
 import java.util.HashMap;
 import java.util.Map;
 
+import javax.inject.Provider;
 import javax.servlet.http.Cookie;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
@@ -36,6 +37,8 @@ import org.xwiki.container.servlet.ServletResponse;
 import org.xwiki.test.junit5.mockito.ComponentTest;
 import org.xwiki.test.junit5.mockito.InjectMockComponents;
 import org.xwiki.test.junit5.mockito.MockComponent;
+
+import com.xpn.xwiki.XWikiContext;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -62,12 +65,17 @@ class OIDCSilentReauthenticationTest
     @MockComponent
     private OIDCClientConfiguration configuration;
 
+    @MockComponent
+    private Provider<XWikiContext> xcontextProvider;
+
     @InjectMockComponents
     private OIDCSilentReauthentication silentReauthentication;
 
     private HttpServletRequest request;
 
     private HttpServletResponse response;
+
+    private XWikiContext xcontext;
 
     @BeforeEach
     void beforeEach()
@@ -91,6 +99,9 @@ class OIDCSilentReauthenticationTest
 
         when(this.configuration.isSilentReauthenticationEnabled()).thenReturn(true);
         when(this.configuration.getSilentReauthenticationCookieMaxAge()).thenReturn(3600);
+
+        this.xcontext = new XWikiContext();
+        when(this.xcontextProvider.get()).thenReturn(this.xcontext);
     }
 
     private void withCookie()
@@ -185,6 +196,15 @@ class OIDCSilentReauthenticationTest
         // The attempt was not consumed
         when(this.request.getHeader("X-Requested-With")).thenReturn(null);
         assertTrue(this.silentReauthentication.startAttempt());
+    }
+
+    @Test
+    void startAttemptForAjaxParameter()
+    {
+        withCookie();
+        this.xcontext.put("ajax", true);
+
+        assertFalse(this.silentReauthentication.startAttempt());
     }
 
     @Test

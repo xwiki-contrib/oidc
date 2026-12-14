@@ -20,6 +20,7 @@
 package org.xwiki.contrib.oidc.auth.internal;
 
 import javax.inject.Inject;
+import javax.inject.Provider;
 import javax.inject.Singleton;
 import javax.servlet.http.Cookie;
 import javax.servlet.http.HttpServletRequest;
@@ -33,6 +34,9 @@ import org.xwiki.container.Request;
 import org.xwiki.container.Response;
 import org.xwiki.container.servlet.ServletRequest;
 import org.xwiki.container.servlet.ServletResponse;
+
+import com.xpn.xwiki.XWikiContext;
+import com.xpn.xwiki.web.Utils;
 
 /**
  * Remember in a cookie that the browser was authenticated through OpenID Connect, so that the authentication can be
@@ -59,6 +63,9 @@ public class OIDCSilentReauthentication
 
     @Inject
     private Container container;
+
+    @Inject
+    private Provider<XWikiContext> xcontextProvider;
 
     @Inject
     private OIDCClientConfiguration configuration;
@@ -116,7 +123,15 @@ public class OIDCSilentReauthentication
         String accept = request.getHeader("Accept");
 
         return "GET".equals(request.getMethod()) && accept != null && accept.contains("text/html")
-            && !"XMLHttpRequest".equals(request.getHeader("X-Requested-With"));
+            && !isAjaxRequest(request);
+    }
+
+    private boolean isAjaxRequest(HttpServletRequest request)
+    {
+        // Not all AJAX requests have the ajax parameter checked by Utils#isAjaxRequest, but the JavaScript libraries
+        // indicate them with the X-Requested-With header
+        return Utils.isAjaxRequest(this.xcontextProvider.get())
+            || "XMLHttpRequest".equals(request.getHeader("X-Requested-With"));
     }
 
     private boolean hasCookie(HttpServletRequest request)
