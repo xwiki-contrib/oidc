@@ -938,8 +938,8 @@ class OIDCUserManagerTest
         Subject subject = new Subject("subject");
         UserInfo userInfo = new UserInfo(subject);
 
-        OIDCProviderException exception =
-            assertThrows(OIDCProviderException.class, () -> this.manager.updateUser(userInfo));
+        OIDCUserNotAllowedException exception =
+            assertThrows(OIDCUserNotAllowedException.class, () -> this.manager.updateUser(userInfo));
         assertEquals(
             "The user is not allowed to authenticate because it does not have an existing account"
                 + " and automatic user creation is disabled",
@@ -1097,7 +1097,10 @@ class OIDCUserManagerTest
 
         userInfo.setClaim("groupclaim", Arrays.asList("pgroup2", "pgroup3"));
 
-        assertThrows(OIDCProviderException.class, () -> this.manager.updateUser(userInfo));
+        OIDCUserNotAllowedException exception =
+            assertThrows(OIDCUserNotAllowedException.class, () -> this.manager.updateUser(userInfo));
+        assertEquals("The user is not allowed to authenticate because it's not a member of the following groups: "
+            + "[pgroup1]", exception.getMessage());
     }
 
     @Test
@@ -1115,7 +1118,10 @@ class OIDCUserManagerTest
 
         userInfo.setClaim("groupclaim", Arrays.asList("pgroup1", "pgroup3"));
 
-        assertThrows(OIDCProviderException.class, () -> this.manager.updateUser(userInfo));
+        OIDCUserNotAllowedException exception =
+            assertThrows(OIDCUserNotAllowedException.class, () -> this.manager.updateUser(userInfo));
+        assertEquals("The user is not allowed to authenticate because it's a member of one of the following groups: "
+            + "[pgroup1, pgroup2]", exception.getMessage());
     }
 
     @Test

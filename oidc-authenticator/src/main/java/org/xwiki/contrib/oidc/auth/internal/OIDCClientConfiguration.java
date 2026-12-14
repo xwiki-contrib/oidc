@@ -210,6 +210,14 @@ public class OIDCClientConfiguration extends OIDCConfiguration
      */
     public static final String PROP_PROVIDER = "oidc.provider";
 
+    /**
+     * Whether the user is asked which provider to use when neither the provider nor the authorization endpoint is
+     * configured ({@code false} by default). The user can then pick any provider, so this is only meant for tests.
+     *
+     * @since 2.32.0
+     */
+    public static final String PROP_ASKPROVIDER = "oidc.askProvider";
+
     public static final String PROP_USER_NAMEFORMATER = "oidc.user.nameFormater";
 
     /**
@@ -906,6 +914,18 @@ public class OIDCClientConfiguration extends OIDCConfiguration
     @Override
     protected <T> T getProperty(String key, Class<T> valueClass)
     {
+        return getProperty(key, valueClass, null);
+    }
+
+    @Override
+    protected <T> T getProperty(String key, T def)
+    {
+        return getProperty(key, def != null ? (Class<T>) def.getClass() : null, def);
+    }
+
+    @Override
+    protected <T> T getProperty(String key, Class<T> valueClass, T def)
+    {
         this.logger.debug("Getting property [{}]", key);
 
         if (SAFE_PROPERTIES.contains(key)) {
@@ -914,7 +934,7 @@ public class OIDCClientConfiguration extends OIDCConfiguration
             if (requestValue != null) {
                 this.logger.debug("  -> request value: [{}]", requestValue);
 
-                return this.converter.convert(valueClass, requestValue);
+                return valueClass != null ? this.converter.convert(valueClass, requestValue) : (T) requestValue;
             }
         }
 
@@ -939,49 +959,8 @@ public class OIDCClientConfiguration extends OIDCConfiguration
         }
 
         // Get property from configuration
-        T value = this.configuration.getProperty(key, valueClass);
-
-        this.logger.debug("  -> xwiki.properties value: [{}]", value);
-
-        return value;
-    }
-
-    @Override
-    protected <T> T getProperty(String key, T def)
-    {
-        this.logger.debug("Getting property [{}]", key);
-
-        if (SAFE_PROPERTIES.contains(key)) {
-            // Get property from request
-            String requestValue = getRequestParameter(key);
-            if (requestValue != null) {
-                return def != null ? this.converter.convert(def.getClass(), requestValue) : (T) requestValue;
-            }
-        }
-
-        // Get property from session
-        T sessionValue = getSessionAttribute(key);
-        if (sessionValue != null) {
-            this.logger.debug("  -> session value: [{}]", sessionValue);
-
-            return sessionValue;
-        }
-
-        // Get the property from the wiki configuration
-        org.xwiki.contrib.oidc.auth.store.OIDCClientConfiguration wikiClientConfiguration =
-            getWikiClientConfiguration();
-        if (wikiClientConfiguration != null) {
-            T wikiValue =
-                getWikiConfigurationAttribute(wikiClientConfiguration, key, def != null ? def.getClass() : null);
-            if (wikiValue != null) {
-                this.logger.debug("  -> wiki client value: [{}]", wikiValue);
-
-                return wikiValue;
-            }
-        }
-
-        // Get property from configuration
-        T value = this.configuration.getProperty(key, def);
+        T value = valueClass != null ? this.configuration.getProperty(key, valueClass, def)
+            : this.configuration.getProperty(key, def);
 
         this.logger.debug("  -> xwiki.properties value: [{}]", value);
 
@@ -1502,6 +1481,19 @@ public class OIDCClientConfiguration extends OIDCConfiguration
         return false;
     }
 
+    /**
+     * Indicates whether the user is asked which provider to use when neither the provider nor the authorization
+     * endpoint is configured.
+     *
+     * @return {@code true} if the user is asked for the provider, {@code false} (the default) to skip the OpenID
+     *         Connect authentication instead
+     * @since 2.32.0
+     */
+    public boolean isAskProviderEnabled()
+    {
+        return getProperty(PROP_ASKPROVIDER, false);
+    }
+
     public boolean isTryLocalEnabled()
     {
         return getProperty(PROP_TRYLOCAL, true);
@@ -1563,7 +1555,9 @@ public class OIDCClientConfiguration extends OIDCConfiguration
 
     private List<String> getListProperty(String key, List<String> def)
     {
-        List<String> claims = def != null ? getProperty(key, def) : getProperty(key, List.class);
+        // Explicitly convert to List since the default value is usually of a private type (created with Arrays#asList,
+        // for example) which cannot be converted to
+        List<String> claims = getProperty(key, List.class, def);
 
         if (claims != null && claims.size() == 1 && claims.get(0).equals("")) {
             claims = Collections.emptyList();

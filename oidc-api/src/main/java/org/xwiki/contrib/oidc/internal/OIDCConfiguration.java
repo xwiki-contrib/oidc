@@ -92,6 +92,19 @@ public class OIDCConfiguration
     }
 
     /**
+     * @param key the name of the property
+     * @param valueClass the class of the property
+     * @param def the default value
+     * @return the property value
+     * @since 2.32.0
+     */
+    protected <T> T getProperty(String key, Class<T> valueClass, T def)
+    {
+        // Get property from configuration
+        return this.configuration.getProperty(key, valueClass, def);
+    }
+
+    /**
      * @return the name of the claim used to get the groups a user is member of
      */
     public String getGroupClaim()

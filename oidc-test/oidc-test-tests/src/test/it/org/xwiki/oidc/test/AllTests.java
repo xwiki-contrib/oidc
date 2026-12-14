@@ -53,6 +53,8 @@ public class AllTests
 
         PropertiesConfiguration xwikiProperties = executor.loadXWikiPropertiesConfiguration();
         xwikiProperties.setProperty("oidc.provider.authenticator", OIDCAuthServiceImpl.class.getCanonicalName());
+        // The tests choose the provider on the login page
+        xwikiProperties.setProperty("oidc.askProvider", true);
         executor.saveXWikiProperties();
     }
 

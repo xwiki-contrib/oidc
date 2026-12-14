@@ -99,7 +99,6 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -263,9 +262,9 @@ class OIDCClientConfigurationTest
             mock(org.xwiki.contrib.oidc.auth.store.OIDCClientConfiguration.class);
         when(this.oidcClientConfigurationStore.getOIDCClientConfiguration(configName)).thenReturn(wikiConfiguration);
         when(this.converterManager.convert(same(String.class), anyString())).thenAnswer(i -> i.getArgument(1));
-        when(this.converterManager
-            .convert(argThat(type -> type instanceof Class && List.class.isAssignableFrom((Class<?>) type)), anyList()))
-                .thenAnswer(i -> i.getArgument(1));
+        // Like the real converter, only support public list types (the private ones, like the one returned by
+        // Arrays#asList, are only supported since XWiki 17.5.0)
+        when(this.converterManager.convert(same(List.class), anyList())).thenAnswer(i -> i.getArgument(1));
         when(this.converterManager.convert(same(Boolean.class), anyString()))
             .thenAnswer(i -> Boolean.parseBoolean(i.getArgument(1)));
         when(this.converterManager.convert(same(Integer.class), anyInt())).thenAnswer(i -> i.getArgument(1));
@@ -289,6 +288,16 @@ class OIDCClientConfigurationTest
         OIDCClientConfiguration.GroupMapping groupMapping = this.configuration.getGroupMapping();
         assertEquals(xwikiMapping, groupMapping.getXWikiMapping());
         assertEquals(providerMapping, groupMapping.getProviderMapping());
+    }
+
+    @Test
+    void isAskProviderEnabled()
+    {
+        assertFalse(this.configuration.isAskProviderEnabled());
+
+        this.sourceConfiguration.setProperty(OIDCClientConfiguration.PROP_ASKPROVIDER, "true");
+
+        assertTrue(this.configuration.isAskProviderEnabled());
     }
 
     @Test

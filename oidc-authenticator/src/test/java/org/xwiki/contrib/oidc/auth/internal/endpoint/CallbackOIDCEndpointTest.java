@@ -40,6 +40,7 @@ import org.json.JSONObject;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
 import org.securityfilter.filter.SecurityRequestWrapper;
 import org.securityfilter.realm.SimplePrincipal;
 import org.xwiki.container.Container;
@@ -48,16 +49,20 @@ import org.xwiki.contrib.oidc.OAuth2TokenStore;
 import org.xwiki.contrib.oidc.auth.internal.OIDCClientConfiguration;
 import org.xwiki.contrib.oidc.auth.internal.OIDCIdTokenValidator;
 import org.xwiki.contrib.oidc.auth.internal.OIDCUserManager;
+import org.xwiki.contrib.oidc.auth.internal.OIDCUserNotAllowedException;
 import org.xwiki.contrib.oidc.auth.internal.session.ClientHttpSessions;
 import org.xwiki.contrib.oidc.auth.internal.session.ClientProviders;
 import org.xwiki.contrib.oidc.auth.store.OIDCClientConfigurationStore;
 import org.xwiki.contrib.oidc.auth.store.OIDCClientsConfigurationStore;
 import org.xwiki.contrib.oidc.provider.internal.OIDCManager;
 import org.xwiki.contrib.oidc.provider.internal.OIDCResourceReference;
+import org.xwiki.contrib.oidc.provider.internal.util.ContentResponse;
 import org.xwiki.instance.InstanceIdManager;
 import org.xwiki.observation.ObservationManager;
 import org.xwiki.properties.ConverterManager;
+import org.xwiki.test.LogLevel;
 import org.xwiki.test.annotation.ComponentList;
+import org.xwiki.test.junit5.LogCaptureExtension;
 import org.xwiki.test.junit5.mockito.InjectMockComponents;
 import org.xwiki.test.junit5.mockito.MockComponent;
 import org.xwiki.user.UserReference;
@@ -82,6 +87,7 @@ import com.nimbusds.oauth2.sdk.http.HTTPRequest;
 import com.nimbusds.oauth2.sdk.http.HTTPResponse;
 import com.nimbusds.oauth2.sdk.id.Subject;
 import com.nimbusds.oauth2.sdk.pkce.CodeVerifier;
+import com.nimbusds.openid.connect.sdk.claims.UserInfo;
 import com.xpn.xwiki.test.MockitoOldcore;
 import com.xpn.xwiki.test.junit5.mockito.InjectMockitoOldcore;
 import com.xpn.xwiki.test.junit5.mockito.OldcoreTest;
@@ -191,6 +197,9 @@ class CallbackOIDCEndpointTest
 
     @InjectMockitoOldcore
     private MockitoOldcore oldcore;
+
+    @RegisterExtension
+    private LogCaptureExtension logCapture = new LogCaptureExtension(LogLevel.WARN);
 
     private HttpSession httpSession;
 
@@ -614,6 +623,35 @@ class CallbackOIDCEndpointTest
         assertEquals(SUCCESS_URI, response.toHTTPResponse().getLocation());
 
         verify(this.httpSession).setAttribute(eq(SecurityRequestWrapper.PRINCIPAL_SESSION_KEY), any());
+    }
+
+    /**
+     * A user refused by the client configuration gets a generic page instead of a technical error, and nothing is
+     * kept from the authentication.
+     */
+    @Test
+    void callbackWithNotAllowedUser() throws Exception
+    {
+        when(this.users.updateUser(any(UserInfo.class))).thenThrow(new OIDCUserNotAllowedException(
+            "The user is not allowed to authenticate because it's not a member of the following groups: [group]"));
+        Response notAllowedResponse =
+            new ContentResponse(ContentResponse.CONTENTTYPE_HTML, "not allowed", HTTPResponse.SC_FORBIDDEN);
+        when(this.oidc.executeTemplate(CallbackOIDCEndpoint.NOTALLOWED_TEMPLATE, HTTPResponse.SC_FORBIDDEN))
+            .thenReturn(notAllowedResponse);
+
+        startAuthorization(STATE, NONCE, new CodeVerifier(), SUCCESS_URI);
+
+        Response response = callbackWithIDToken(signedIDToken(claims().build()));
+
+        assertSame(notAllowedResponse, response);
+        // The reason is only given to the administrator
+        assertEquals("The user with subject [" + SUBJECT + "] from provider [" + this.issuer
+            + "] is not allowed to log in: The user is not allowed to authenticate because it's not a member of the"
+            + " following groups: [group]", this.logCapture.getMessage(0));
+        assertNotAuthenticated();
+        // The tokens of the refused user are not kept in the session
+        assertNull(this.configuration.getAccessToken());
+        assertNull(this.configuration.getIdToken());
     }
 
     /**

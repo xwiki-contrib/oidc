@@ -20,11 +20,13 @@
 package org.xwiki.contrib.oidc.auth.internal;
 
 import javax.inject.Provider;
+import javax.script.SimpleScriptContext;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
 import org.securityfilter.authenticator.persistent.PersistentLoginManagerInterface;
 import org.securityfilter.filter.SecurityRequestWrapper;
 import org.securityfilter.filter.URLPatternMatcher;
@@ -32,7 +34,9 @@ import org.xwiki.component.util.DefaultParameterizedType;
 import org.xwiki.contrib.oidc.provider.internal.OIDCManager;
 import org.xwiki.properties.ConverterManager;
 import org.xwiki.script.ScriptContextManager;
+import org.xwiki.test.LogLevel;
 import org.xwiki.test.annotation.AfterComponent;
+import org.xwiki.test.junit5.LogCaptureExtension;
 import org.xwiki.test.junit5.mockito.InjectMockComponents;
 import org.xwiki.test.junit5.mockito.MockComponent;
 
@@ -47,6 +51,7 @@ import com.xpn.xwiki.user.impl.xwiki.XWikiAuthenticator;
 import com.xpn.xwiki.web.XWikiRequest;
 import com.xpn.xwiki.web.XWikiResponse;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
@@ -55,6 +60,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -95,6 +101,9 @@ class OIDCAuthServiceTest
 
     @InjectMockComponents
     private OIDCAuthService authService;
+
+    @RegisterExtension
+    private LogCaptureExtension logCapture = new LogCaptureExtension(LogLevel.WARN);
 
     @AfterComponent
     void afterComponent() throws Exception
@@ -253,5 +262,41 @@ class OIDCAuthServiceTest
         assertNull(this.authService.checkAuth(xcontext));
         verify(response, never()).setStatus(anyInt());
         verify(response, never()).setHeader(any(), any());
+    }
+
+    @Test
+    void checkAuthOnLoginWithoutProviderWhenAskProviderDisabled() throws Exception
+    {
+        XWikiContext xcontext = this.oldcore.getXWikiContext();
+        xcontext.setAction("login");
+        xcontext.setRequest(mock(XWikiRequest.class));
+        when(this.configuration.isTryLocalEnabled()).thenReturn(true);
+
+        assertNull(this.authService.checkAuth(xcontext));
+
+        verify(this.manager, never()).executeTemplate(anyString(), any());
+        assertFalse(xcontext.isFinished());
+        assertEquals("No OpenID Connect provider or authorization endpoint is configured, skipping the OpenID Connect"
+            + " authentication. Set [oidc.askProvider] to true to ask the user for the provider (only meant for"
+            + " tests).", this.logCapture.getMessage(0));
+    }
+
+    @Test
+    void checkAuthOnLoginWithoutProviderWhenAskProviderEnabled() throws Exception
+    {
+        XWikiContext xcontext = this.oldcore.getXWikiContext();
+        xcontext.setAction("login");
+        XWikiRequest request = mock(XWikiRequest.class);
+        // An already saved request
+        when(request.getParameter("srid")).thenReturn("savedrequestid");
+        xcontext.setRequest(request);
+        when(this.configuration.isTryLocalEnabled()).thenReturn(true);
+        when(this.configuration.isAskProviderEnabled()).thenReturn(true);
+        when(this.scriptContextManager.getCurrentScriptContext()).thenReturn(new SimpleScriptContext());
+
+        assertNull(this.authService.checkAuth(xcontext));
+
+        verify(this.manager).executeTemplate("oidc/client/provider.vm", xcontext.getResponse());
+        assertTrue(xcontext.isFinished());
     }
 }
