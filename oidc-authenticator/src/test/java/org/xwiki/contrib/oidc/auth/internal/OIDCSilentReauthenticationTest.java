@@ -22,6 +22,7 @@ package org.xwiki.contrib.oidc.auth.internal;
 import java.util.HashMap;
 import java.util.Map;
 
+import javax.inject.Named;
 import javax.inject.Provider;
 import javax.servlet.http.Cookie;
 import javax.servlet.http.HttpServletRequest;
@@ -31,6 +32,7 @@ import javax.servlet.http.HttpSession;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.xwiki.configuration.ConfigurationSource;
 import org.xwiki.container.Container;
 import org.xwiki.container.servlet.ServletRequest;
 import org.xwiki.container.servlet.ServletResponse;
@@ -42,6 +44,7 @@ import com.xpn.xwiki.XWikiContext;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -68,6 +71,10 @@ class OIDCSilentReauthenticationTest
     @MockComponent
     private Provider<XWikiContext> xcontextProvider;
 
+    @MockComponent
+    @Named("xwikicfg")
+    private ConfigurationSource xwikicfg;
+
     @InjectMockComponents
     private OIDCSilentReauthentication silentReauthentication;
 
@@ -81,7 +88,7 @@ class OIDCSilentReauthenticationTest
     void beforeEach()
     {
         this.request = mock(HttpServletRequest.class);
-        when(this.request.getContextPath()).thenReturn("/xwiki");
+        when(this.request.getServerName()).thenReturn("wiki.example.com");
         when(this.request.getMethod()).thenReturn("GET");
         when(this.request.getHeader("Accept")).thenReturn("text/html,application/xhtml+xml,*/*;q=0.8");
 
@@ -102,6 +109,8 @@ class OIDCSilentReauthenticationTest
 
         this.xcontext = new XWikiContext();
         when(this.xcontextProvider.get()).thenReturn(this.xcontext);
+
+        when(this.xwikicfg.getProperty("xwiki.authentication.cookiepath", "/")).thenReturn("/");
     }
 
     private void withCookie()
@@ -127,8 +136,33 @@ class OIDCSilentReauthenticationTest
         Cookie cookie = addedCookie();
         assertEquals(OIDCSilentReauthentication.COOKIE_NAME, cookie.getName());
         assertEquals(3600, cookie.getMaxAge());
-        assertEquals("/xwiki", cookie.getPath());
+        assertEquals("/", cookie.getPath());
+        assertNull(cookie.getDomain());
         assertTrue(cookie.isHttpOnly());
+    }
+
+    @Test
+    void onLoginWithCookieConfiguration()
+    {
+        when(this.xwikicfg.getProperty("xwiki.authentication.cookiepath", "/")).thenReturn("/xwiki");
+        when(this.xwikicfg.getProperty("xwiki.authentication.cookiedomains"))
+            .thenReturn("other.org, example.com");
+
+        this.silentReauthentication.onLogin();
+
+        Cookie cookie = addedCookie();
+        assertEquals("/xwiki", cookie.getPath());
+        assertEquals(".example.com", cookie.getDomain());
+    }
+
+    @Test
+    void onLoginWithNotMatchingCookieDomain()
+    {
+        when(this.xwikicfg.getProperty("xwiki.authentication.cookiedomains")).thenReturn(".other.org");
+
+        this.silentReauthentication.onLogin();
+
+        assertNull(addedCookie().getDomain());
     }
 
     @Test
@@ -150,6 +184,22 @@ class OIDCSilentReauthenticationTest
 
         Cookie cookie = addedCookie();
         assertEquals(OIDCSilentReauthentication.COOKIE_NAME, cookie.getName());
+        assertEquals(0, cookie.getMaxAge());
+    }
+
+    @Test
+    void forgetWithCookieConfiguration()
+    {
+        withCookie();
+        when(this.xwikicfg.getProperty("xwiki.authentication.cookiepath", "/")).thenReturn("/xwiki");
+        when(this.xwikicfg.getProperty("xwiki.authentication.cookiedomains")).thenReturn("example.com");
+
+        this.silentReauthentication.forget();
+
+        // The cookie can only be removed with the same path and domain as when it was added
+        Cookie cookie = addedCookie();
+        assertEquals("/xwiki", cookie.getPath());
+        assertEquals(".example.com", cookie.getDomain());
         assertEquals(0, cookie.getMaxAge());
     }
 

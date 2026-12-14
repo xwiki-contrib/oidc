@@ -20,6 +20,7 @@
 package org.xwiki.contrib.oidc.auth.internal;
 
 import javax.inject.Inject;
+import javax.inject.Named;
 import javax.inject.Provider;
 import javax.inject.Singleton;
 import javax.servlet.http.Cookie;
@@ -29,6 +30,7 @@ import javax.servlet.http.HttpSession;
 
 import org.apache.commons.lang3.StringUtils;
 import org.xwiki.component.annotation.Component;
+import org.xwiki.configuration.ConfigurationSource;
 import org.xwiki.container.Container;
 import org.xwiki.container.Request;
 import org.xwiki.container.Response;
@@ -61,6 +63,8 @@ public class OIDCSilentReauthentication
      */
     public static final String SESSION_ATTEMPTED = "oidc.silentReauthentication.attempted";
 
+    private static final String COOKIE_DOMAIN_PREFIX = ".";
+
     @Inject
     private Container container;
 
@@ -69,6 +73,10 @@ public class OIDCSilentReauthentication
 
     @Inject
     private OIDCClientConfiguration configuration;
+
+    @Inject
+    @Named("xwikicfg")
+    private ConfigurationSource xwikicfg;
 
     /**
      * Remember that the browser was authenticated through OpenID Connect.
@@ -153,12 +161,44 @@ public class OIDCSilentReauthentication
         HttpServletResponse response = getHttpServletResponse();
         if (request != null && response != null) {
             Cookie cookie = new Cookie(COOKIE_NAME, value);
-            cookie.setPath(StringUtils.defaultIfEmpty(request.getContextPath(), "/"));
+            cookie.setPath(getCookiePath());
+            String domain = getCookieDomain(request);
+            if (domain != null) {
+                cookie.setDomain(domain);
+            }
             cookie.setMaxAge(maxAge);
             cookie.setHttpOnly(true);
             cookie.setSecure(request.isSecure());
             response.addCookie(cookie);
         }
+    }
+
+    // TODO: use the authentication cookie configuration API when upgrading to a version of XWiki which provides it
+    // instead of reproducing MyPersistentLoginManager (and MyPersistentLoginManagerProvider)
+    private String getCookiePath()
+    {
+        return this.xwikicfg.getProperty("xwiki.authentication.cookiepath", "/");
+    }
+
+    private String getCookieDomain(HttpServletRequest request)
+    {
+        String[] domains = StringUtils.split(this.xwikicfg.getProperty("xwiki.authentication.cookiedomains"), ',');
+        if (domains != null) {
+            String serverName = conformCookieDomain(request.getServerName());
+            for (String domain : domains) {
+                String cookieDomain = conformCookieDomain(domain.trim());
+                if (serverName.endsWith(cookieDomain)) {
+                    return cookieDomain;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private String conformCookieDomain(String domain)
+    {
+        return domain.startsWith(COOKIE_DOMAIN_PREFIX) ? domain : COOKIE_DOMAIN_PREFIX + domain;
     }
 
     private HttpServletRequest getHttpServletRequest()
