@@ -66,10 +66,14 @@ import com.nimbusds.jwt.proc.DefaultJWTProcessor;
 public class OIDCExternalTokenValidator
 {
     /**
-     * The algorithms accepted when none is configured: the asymmetric ones, since the verification keys come from a
-     * public JSON Web Key Set, except the EdDSA ones, which are not supported.
+     * The only algorithms which can be configured, and the ones accepted when none is configured: the RSA, RSA-PSS and
+     * ECDSA ones on the standard curves. The others can't verify a token signed with a key of a public JSON Web Key
+     * Set: an HMAC key is a shared secret, the Octet Key Pair keys of EdDSA can't be converted to Java keys (and their
+     * verifier needs an optional dependency), and the secp256k1 curve of ES256K is not provided by recent Java
+     * versions. Refusing them, and unknown names, reports the configuration error instead of rejecting every token
+     * with "no matching key".
      */
-    static final Set<JWSAlgorithm> DEFAULT_ALGORITHMS = new LinkedHashSet<>(Arrays.asList(JWSAlgorithm.RS256,
+    static final Set<JWSAlgorithm> SUPPORTED_ALGORITHMS = new LinkedHashSet<>(Arrays.asList(JWSAlgorithm.RS256,
         JWSAlgorithm.RS384, JWSAlgorithm.RS512, JWSAlgorithm.PS256, JWSAlgorithm.PS384, JWSAlgorithm.PS512,
         JWSAlgorithm.ES256, JWSAlgorithm.ES384, JWSAlgorithm.ES512));
 
@@ -156,22 +160,15 @@ public class OIDCExternalTokenValidator
     {
         List<String> names = this.configuration.getExternalTokenAlgorithms();
         if (names == null || names.isEmpty()) {
-            return DEFAULT_ALGORITHMS;
+            return SUPPORTED_ALGORITHMS;
         }
 
         Set<JWSAlgorithm> algorithms = new LinkedHashSet<>();
         for (String name : names) {
             JWSAlgorithm algorithm = JWSAlgorithm.parse(name.trim());
-            if (JWSAlgorithm.Family.HMAC_SHA.contains(algorithm)) {
-                // An HMAC key is a shared secret, it cannot come from a public JSON Web Key Set
-                throw new JOSEException("The HMAC algorithm [" + algorithm + "] is not supported, the token must be"
-                    + " signed with an asymmetric algorithm");
-            }
-            if (JWSAlgorithm.Family.ED.contains(algorithm)) {
-                // The key selector cannot use the Octet Key Pair keys of these algorithms (they cannot be converted to
-                // a Java key), and their verifier needs an optional dependency (Tink): every token would be rejected
-                throw new JOSEException(String.format("The EdDSA algorithm [%s] cannot be used to verify the token,"
-                    + " it must be signed with an RSA or ECDSA algorithm", algorithm));
+            if (!SUPPORTED_ALGORITHMS.contains(algorithm)) {
+                throw new JOSEException(String.format("The algorithm [%s] is not supported, the token must be signed"
+                    + " with one of %s", algorithm, SUPPORTED_ALGORITHMS));
             }
             algorithms.add(algorithm);
         }

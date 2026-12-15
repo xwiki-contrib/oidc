@@ -500,7 +500,8 @@ class OIDCClientConfigurationTest
 
         this.sourceConfiguration.setProperty(OIDCClientConfiguration.PROP_EXTERNALTOKEN_ENABLED, true);
         this.sourceConfiguration.setProperty(OIDCClientConfiguration.PROP_EXTERNALTOKEN_HEADER, " X-Token ");
-        this.sourceConfiguration.setProperty(OIDCClientConfiguration.PROP_EXTERNALTOKEN_JWKSURI, "https://gateway/jwks");
+        this.sourceConfiguration.setProperty(OIDCClientConfiguration.PROP_EXTERNALTOKEN_JWKSURI,
+            "https://gateway/jwks");
         this.sourceConfiguration.setProperty(OIDCClientConfiguration.PROP_EXTERNALTOKEN_ISSUER, "https://gateway");
         this.sourceConfiguration.setProperty(OIDCClientConfiguration.PROP_EXTERNALTOKEN_AUDIENCE, List.of("a1", "a2"));
         this.sourceConfiguration.setProperty(OIDCClientConfiguration.PROP_EXTERNALTOKEN_ALGORITHMS, List.of("RS256"));

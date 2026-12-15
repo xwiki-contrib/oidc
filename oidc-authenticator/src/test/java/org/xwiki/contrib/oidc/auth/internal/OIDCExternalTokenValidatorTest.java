@@ -68,6 +68,11 @@ class OIDCExternalTokenValidatorTest
 
     private static final JOSEObjectType AT_JWT = new JOSEObjectType("at+jwt");
 
+    private static final String UNSUPPORTED_PREFIX = "The algorithm [";
+
+    private static final String UNSUPPORTED_SUFFIX = "] is not supported, the token must be signed with one of [RS256,"
+        + " RS384, RS512, PS256, PS384, PS512, ES256, ES384, ES512]";
+
     @TempDir
     private File tmpDir;
 
@@ -227,28 +232,35 @@ class OIDCExternalTokenValidatorTest
         String token = jwt.serialize();
 
         JOSEException exception = assertThrows(JOSEException.class, () -> this.validator.validate(token));
-        assertEquals("The HMAC algorithm [HS256] is not supported, the token must be signed with an asymmetric"
-            + " algorithm", exception.getMessage());
+        assertEquals(UNSUPPORTED_PREFIX + "HS256" + UNSUPPORTED_SUFFIX, exception.getMessage());
     }
 
     @ParameterizedTest
-    @ValueSource(strings = { "EdDSA", "Ed25519" })
-    void validateWithEdDSAAlgorithm(String algorithm) throws Exception
+    @ValueSource(strings = { "EdDSA", "Ed25519", "Ed448", "ES256K", "none", "RS999", "rs256" })
+    void validateWithUnsupportedAlgorithm(String algorithm) throws Exception
     {
+        // A supported algorithm in the list doesn't hide an unsupported one
         when(this.configuration.getExternalTokenAlgorithms()).thenReturn(Arrays.asList("RS256", algorithm));
 
         String token = sign(claims().build());
 
         JOSEException exception = assertThrows(JOSEException.class, () -> this.validator.validate(token));
-        assertEquals("The EdDSA algorithm [" + algorithm + "] cannot be used to verify the token, it must be signed"
-            + " with an RSA or ECDSA algorithm", exception.getMessage());
+        assertEquals(UNSUPPORTED_PREFIX + algorithm + UNSUPPORTED_SUFFIX, exception.getMessage());
     }
 
     @Test
-    void defaultAlgorithmsAreSupported()
+    void validateWithSupportedAlgorithms() throws Exception
     {
-        // Every default algorithm must be usable with the keys of a JSON Web Key Set
-        assertTrue(OIDCExternalTokenValidator.DEFAULT_ALGORITHMS.stream()
+        when(this.configuration.getExternalTokenAlgorithms()).thenReturn(Arrays.asList(" ES256", "RS256 "));
+
+        assertEquals(ISSUER, this.validator.validate(sign(claims().build())).getIssuer());
+    }
+
+    @Test
+    void supportedAlgorithms()
+    {
+        // Every supported algorithm must be usable with the keys of a JSON Web Key Set
+        assertTrue(OIDCExternalTokenValidator.SUPPORTED_ALGORITHMS.stream()
             .allMatch(a -> JWSAlgorithm.Family.RSA.contains(a) || JWSAlgorithm.Family.EC.contains(a)));
     }
 

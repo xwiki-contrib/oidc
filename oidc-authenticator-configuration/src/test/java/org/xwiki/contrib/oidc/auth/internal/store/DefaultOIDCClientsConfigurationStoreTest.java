@@ -144,8 +144,8 @@ class DefaultOIDCClientsConfigurationStoreTest
     @Test
     void getClientConfigurationFromCurrentWiki()
     {
-        setValue(this.subwikiObject, OIDCClientsConfigurationClassDocumentInitializer.FIELD_DEFAULT_CLIENT_CONFIGURATION,
-            "subwiki-client");
+        setValue(this.subwikiObject,
+            OIDCClientsConfigurationClassDocumentInitializer.FIELD_DEFAULT_CLIENT_CONFIGURATION, "subwiki-client");
         setValue(this.subwikiObject, OIDCClientsConfigurationClassDocumentInitializer.FIELD_CLIENT_CONFIGURATION_COOKIE,
             "subwiki-cookie");
 

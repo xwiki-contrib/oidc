@@ -512,7 +512,8 @@ public class OIDCClientConfiguration extends OIDCConfiguration
     public static final String PROP_EXTERNALTOKEN_AUDIENCE = PROPPREFIX_EXTERNALTOKEN + "audience";
 
     /**
-     * The accepted algorithms of the token signature.
+     * The accepted algorithms of the token signature, among RS256, RS384, RS512, PS256, PS384, PS512, ES256, ES384 and
+     * ES512 (all of them when not set). Any other algorithm (HMAC, EdDSA, etc.) is a configuration error.
      *
      * @since 2.32.0
      */
@@ -1669,9 +1670,10 @@ public class OIDCClientConfiguration extends OIDCConfiguration
 
     /**
      * Get a setting of the authentication from an external token. Unlike the other settings, it's configured for
-     * the whole wiki: it's never taken from the request, the session or a client configuration (which the user can
-     * select through the client configuration cookie), only from the OIDC clients configuration of the wiki, or else
-     * from xwiki.properties. The sender of the token must not be able to choose how it's validated.
+     * the whole farm: it's never taken from the request, the session or a client configuration (which the user can
+     * select through the client configuration cookie), only from the OIDC clients configuration of the main wiki, or
+     * else from xwiki.properties. The sender of the token must not be able to choose how it's validated, and a subwiki
+     * administrator must not be able to change how the global users are authenticated.
      */
     private <T> T getExternalTokenProperty(String key, Class<T> valueClass)
     {

@@ -132,8 +132,8 @@ public class OIDCClientsConfigurationClassDocumentInitializer extends AbstractMa
         xclass.addTextField(FIELD_CLIENT_CONFIGURATION_COOKIE, "Client Configuration Cookie", 20);
         xclass.addTextField(FIELD_DEFAULT_CLIENT_CONFIGURATION, "Default Client Configuration", 20);
 
-        // The authentication from a token set in an HTTP header is configured for the whole wiki, whatever the client
-        // configuration selected by the user
+        // The authentication from a token set in an HTTP header is configured for the whole farm (only the values of
+        // the main wiki are used), whatever the client configuration selected by the user
         xclass.addBooleanField(FIELD_EXTERNAL_TOKEN_ENABLED, "Is authentication from an external token enabled ?",
             "select");
         xclass.addTextField(FIELD_EXTERNAL_TOKEN_HEADER, "HTTP header containing the token", 255);
