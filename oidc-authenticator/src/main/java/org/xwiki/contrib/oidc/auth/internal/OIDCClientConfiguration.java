@@ -459,6 +459,73 @@ public class OIDCClientConfiguration extends OIDCConfiguration
      */
     public static final String PROP_SKIP_LOGOUT_ID_TOKEN = "oidc.skipLogoutIdToken";
 
+    /**
+     * The prefix of the properties used to authenticate users from a token set in an HTTP header of the request (by an
+     * authenticating gateway in front of XWiki, for example).
+     *
+     * @since 2.32.0
+     */
+    public static final String PROPPREFIX_EXTERNALTOKEN = "oidc.externalToken.";
+
+    /**
+     * Enable the authentication of users from a token set in an HTTP header of the request.
+     *
+     * @since 2.32.0
+     */
+    public static final String PROP_EXTERNALTOKEN_ENABLED = PROPPREFIX_EXTERNALTOKEN + "enabled";
+
+    /**
+     * The name of the HTTP header containing the token, when it's set by a gateway in a header of its own. When not
+     * set, the token is read from the standard {@code Authorization: Bearer <token>} header (RFC 6750, OAuth 2.1).
+     *
+     * @since 2.32.0
+     */
+    public static final String PROP_EXTERNALTOKEN_HEADER = PROPPREFIX_EXTERNALTOKEN + "header";
+
+    /**
+     * The name of the HTTP header containing the token when {@link #PROP_EXTERNALTOKEN_HEADER} is not set.
+     *
+     * @since 2.32.0
+     */
+    public static final String DEFAULT_EXTERNALTOKEN_HEADER = "Authorization";
+
+    /**
+     * The URI of the JSON Web Key Set containing the public keys used to verify the signature of the token. It must use
+     * HTTPS, or be a file; HTTP is only accepted for localhost.
+     *
+     * @since 2.32.0
+     */
+    public static final String PROP_EXTERNALTOKEN_JWKSURI = PROPPREFIX_EXTERNALTOKEN + "jwksURI";
+
+    /**
+     * The expected issuer ("iss" claim) of the token. Required: no token is accepted without it.
+     *
+     * @since 2.32.0
+     */
+    public static final String PROP_EXTERNALTOKEN_ISSUER = PROPPREFIX_EXTERNALTOKEN + "issuer";
+
+    /**
+     * The accepted audiences ("aud" claim) of the token. Required: no token is accepted without at least one.
+     *
+     * @since 2.32.0
+     */
+    public static final String PROP_EXTERNALTOKEN_AUDIENCE = PROPPREFIX_EXTERNALTOKEN + "audience";
+
+    /**
+     * The accepted algorithms of the token signature, among RS256, RS384, RS512, PS256, PS384, PS512, ES256, ES384 and
+     * ES512 (all of them when not set). Any other algorithm (HMAC, EdDSA, etc.) is a configuration error.
+     *
+     * @since 2.32.0
+     */
+    public static final String PROP_EXTERNALTOKEN_ALGORITHMS = PROPPREFIX_EXTERNALTOKEN + "algorithms";
+
+    /**
+     * The issuer to associate with the users authenticated from the token, in place of the issuer of the token.
+     *
+     * @since 2.32.0
+     */
+    public static final String PROP_EXTERNALTOKEN_USERISSUER = PROPPREFIX_EXTERNALTOKEN + "userIssuer";
+
     private static final String XWIKI_SPACE = "XWiki";
 
     private static final String XWIKI_GROUP_PREFIX = XWIKI_SPACE + '.';
@@ -1533,6 +1600,124 @@ public class OIDCClientConfiguration extends OIDCConfiguration
     }
 
     /**
+     * @return true if users should be authenticated from a token set in an HTTP header of the request
+     * @since 2.32.0
+     */
+    public boolean isExternalTokenEnabled()
+    {
+        Boolean enabled = getExternalTokenProperty(PROP_EXTERNALTOKEN_ENABLED, Boolean.class);
+
+        return enabled != null && enabled;
+    }
+
+    /**
+     * @return the configured name of the HTTP header containing the token, or {@code null} if none is configured, in
+     *     which case the token is expected in the standard {@code Authorization: Bearer <token>} header
+     * @since 2.32.0
+     */
+    public String getExternalTokenHeader()
+    {
+        return StringUtils.trimToNull(getExternalTokenProperty(PROP_EXTERNALTOKEN_HEADER, String.class));
+    }
+
+    /**
+     * @return the URI of the JSON Web Key Set containing the public keys used to verify the signature of the token
+     * @since 2.32.0
+     */
+    public String getExternalTokenJWKSURI()
+    {
+        return StringUtils.trimToNull(getExternalTokenProperty(PROP_EXTERNALTOKEN_JWKSURI, String.class));
+    }
+
+    /**
+     * @return the expected issuer of the token, {@code null} when not configured (no token is accepted then)
+     * @since 2.32.0
+     */
+    public String getExternalTokenIssuer()
+    {
+        return StringUtils.trimToNull(getExternalTokenProperty(PROP_EXTERNALTOKEN_ISSUER, String.class));
+    }
+
+    /**
+     * @return the accepted audiences of the token, empty when not configured (no token is accepted then)
+     * @since 2.32.0
+     */
+    public List<String> getExternalTokenAudience()
+    {
+        return getExternalTokenList(PROP_EXTERNALTOKEN_AUDIENCE);
+    }
+
+    /**
+     * @return the accepted algorithms of the token signature, empty to accept the default ones
+     * @since 2.32.0
+     */
+    public List<String> getExternalTokenAlgorithms()
+    {
+        return getExternalTokenList(PROP_EXTERNALTOKEN_ALGORITHMS);
+    }
+
+    private List<String> getExternalTokenList(String key)
+    {
+        // Don't pass a default value class: an empty list implementation class cannot be converted to
+        List<String> values = getExternalTokenProperty(key, List.class);
+
+        if (values == null || (values.size() == 1 && values.get(0).equals(""))) {
+            return Collections.emptyList();
+        }
+
+        return values;
+    }
+
+    /**
+     * Get a setting of the authentication from an external token. Unlike the other settings, it's configured for
+     * the whole farm: it's never taken from the request, the session or a client configuration (which the user can
+     * select through the client configuration cookie), only from the OIDC clients configuration of the main wiki, or
+     * else from xwiki.properties. The sender of the token must not be able to choose how it's validated, and a subwiki
+     * administrator must not be able to change how the global users are authenticated.
+     */
+    private <T> T getExternalTokenProperty(String key, Class<T> valueClass)
+    {
+        Object wikiValue = getWikiExternalTokenProperty(key);
+        if (wikiValue != null) {
+            return valueClass.cast(wikiValue);
+        }
+
+        return this.configuration.getProperty(key, valueClass);
+    }
+
+    private Object getWikiExternalTokenProperty(String key)
+    {
+        switch (key) {
+            case PROP_EXTERNALTOKEN_ENABLED:
+                return this.clientsConfigurationStore.getExternalTokenEnabled();
+            case PROP_EXTERNALTOKEN_HEADER:
+                return this.clientsConfigurationStore.getExternalTokenHeader();
+            case PROP_EXTERNALTOKEN_JWKSURI:
+                return this.clientsConfigurationStore.getExternalTokenJWKSURI();
+            case PROP_EXTERNALTOKEN_ISSUER:
+                return this.clientsConfigurationStore.getExternalTokenIssuer();
+            case PROP_EXTERNALTOKEN_AUDIENCE:
+                return this.clientsConfigurationStore.getExternalTokenAudience();
+            case PROP_EXTERNALTOKEN_ALGORITHMS:
+                return this.clientsConfigurationStore.getExternalTokenAlgorithms();
+            case PROP_EXTERNALTOKEN_USERISSUER:
+                return this.clientsConfigurationStore.getExternalTokenUserIssuer();
+            default:
+                return null;
+        }
+    }
+
+    /**
+     * @return the issuer to associate with the users authenticated from the token, {@code null} to use the issuer of
+     *     the token
+     * @since 2.32.0
+     */
+    public String getExternalTokenUserIssuer()
+    {
+        return StringUtils.trimToNull(getExternalTokenProperty(PROP_EXTERNALTOKEN_USERISSUER, String.class));
+    }
+
+    /**
      * @since 1.2
      */
     public Scope getScope()
@@ -2026,11 +2211,7 @@ public class OIDCClientConfiguration extends OIDCConfiguration
                 this.configuration.getProperty(CLIENT_CONFIGURATION_COOKIE_PROPERTY, DEFAULT_OIDC_CONFIGURATION_COOKIE);
         }
 
-        String fallbackProviderName = this.clientsConfigurationStore.getDefaultClientConfiguration();
-        if (fallbackProviderName == null) {
-            fallbackProviderName =
-                this.configuration.getProperty(DEFAULT_CLIENT_CONFIGURATION_PROPERTY, DEFAULT_CLIENT_CONFIGURATION);
-        }
+        String fallbackProviderName = getDefaultOIDCProviderName();
 
         // Check if a cookie exists, indicating which configuration to use
         XWikiContext context = contextProvider.get();
@@ -2050,10 +2231,28 @@ public class OIDCClientConfiguration extends OIDCConfiguration
         return fallbackProviderName;
     }
 
+    /**
+     * @return the name of the default client configuration of the wiki, whatever the one selected by the user
+     */
+    String getDefaultOIDCProviderName()
+    {
+        // The wiki configuration takes precedence over xwiki.properties
+        String providerName = this.clientsConfigurationStore.getDefaultClientConfiguration();
+        if (providerName == null) {
+            providerName =
+                this.configuration.getProperty(DEFAULT_CLIENT_CONFIGURATION_PROPERTY, DEFAULT_CLIENT_CONFIGURATION);
+        }
+
+        return providerName;
+    }
+
     private org.xwiki.contrib.oidc.auth.store.OIDCClientConfiguration getWikiClientConfiguration()
     {
-        String configName = getOIDCProviderName();
+        return getWikiClientConfiguration(getOIDCProviderName());
+    }
 
+    private org.xwiki.contrib.oidc.auth.store.OIDCClientConfiguration getWikiClientConfiguration(String configName)
+    {
         this.logger.debug("    Wiki configuration name is [{}]", configName);
 
         try {

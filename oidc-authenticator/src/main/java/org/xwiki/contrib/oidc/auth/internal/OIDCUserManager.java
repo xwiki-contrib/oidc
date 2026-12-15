@@ -539,8 +539,24 @@ public class OIDCUserManager
     public SimplePrincipal updateUser(UserInfo userInfo)
         throws XWikiException, QueryException, OIDCProviderException, MalformedURLException
     {
-        IDTokenClaimsSet idToken = this.configuration.getIdToken();
+        return updateUser(this.configuration.getIdToken(), userInfo);
+    }
 
+    /**
+     * Create or update the XWiki user from the passed claims, without reading the ID token from the session.
+     *
+     * @param idToken the claims identifying the user (issuer and subject), and possibly containing the groups
+     * @param userInfo the claims describing the user
+     * @return the XWiki user
+     * @throws XWikiException when failing to create or update the user
+     * @throws QueryException when failing to search for the user
+     * @throws OIDCProviderException when the user is not allowed to authenticate
+     * @throws MalformedURLException when failing to get the user avatar
+     * @since 2.32.0
+     */
+    public SimplePrincipal updateUser(IDTokenClaimsSet idToken, UserInfo userInfo)
+        throws XWikiException, QueryException, OIDCProviderException, MalformedURLException
+    {
         // Get provider groups
         List<String> providerGroups = getProviderGroups(idToken, userInfo);
 

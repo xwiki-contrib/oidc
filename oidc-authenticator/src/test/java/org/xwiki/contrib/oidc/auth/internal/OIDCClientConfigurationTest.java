@@ -40,6 +40,7 @@ import javax.servlet.http.HttpSession;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.xwiki.configuration.internal.MemoryConfigurationSource;
 import org.xwiki.container.Container;
@@ -55,6 +56,7 @@ import org.xwiki.contrib.oidc.auth.internal.endpoint.CallbackOIDCEndpoint;
 import org.xwiki.contrib.oidc.auth.internal.session.ClientProviders;
 import org.xwiki.contrib.oidc.auth.internal.session.ClientProviders.ClientProvider;
 import org.xwiki.contrib.oidc.auth.store.OIDCClientConfigurationStore;
+import org.xwiki.contrib.oidc.auth.store.OIDCClientsConfigurationStore;
 import org.xwiki.contrib.oidc.provider.internal.OIDCManager;
 import org.xwiki.contrib.usercommon.formatter.UserFormatterFactory;
 import org.xwiki.properties.ConverterManager;
@@ -139,6 +141,9 @@ class OIDCClientConfigurationTest
     private OIDCClientConfigurationStore oidcClientConfigurationStore;
 
     @MockComponent
+    private OIDCClientsConfigurationStore clientsConfigurationStore;
+
+    @MockComponent
     private OAuth2TokenStore tokenStore;
 
     @MockComponent
@@ -157,6 +162,16 @@ class OIDCClientConfigurationTest
     void afterComponent() throws Exception
     {
         this.sourceConfiguration = this.componentManager.registerMemoryConfigurationSource();
+    }
+
+    @BeforeEach
+    void beforeEach()
+    {
+        // Like the real store, nothing is set in the OIDC clients configuration of the wiki by default (a mock would
+        // return false and empty lists)
+        when(this.clientsConfigurationStore.getExternalTokenEnabled()).thenReturn(null);
+        when(this.clientsConfigurationStore.getExternalTokenAudience()).thenReturn(null);
+        when(this.clientsConfigurationStore.getExternalTokenAlgorithms()).thenReturn(null);
     }
 
     @AfterEach
@@ -470,6 +485,120 @@ class OIDCClientConfigurationTest
         when(wikiConfiguration.getUserMapping()).thenReturn(mappingAsString);
 
         assertEquals(mapping, this.configuration.getUserMapping());
+    }
+
+    @Test
+    void getExternalTokenFromXWikiProperties()
+    {
+        assertFalse(this.configuration.isExternalTokenEnabled());
+        assertNull(this.configuration.getExternalTokenHeader());
+        assertNull(this.configuration.getExternalTokenJWKSURI());
+        assertNull(this.configuration.getExternalTokenIssuer());
+        assertEquals(List.of(), this.configuration.getExternalTokenAudience());
+        assertEquals(List.of(), this.configuration.getExternalTokenAlgorithms());
+        assertNull(this.configuration.getExternalTokenUserIssuer());
+
+        this.sourceConfiguration.setProperty(OIDCClientConfiguration.PROP_EXTERNALTOKEN_ENABLED, true);
+        this.sourceConfiguration.setProperty(OIDCClientConfiguration.PROP_EXTERNALTOKEN_HEADER, " X-Token ");
+        this.sourceConfiguration.setProperty(OIDCClientConfiguration.PROP_EXTERNALTOKEN_JWKSURI,
+            "https://gateway/jwks");
+        this.sourceConfiguration.setProperty(OIDCClientConfiguration.PROP_EXTERNALTOKEN_ISSUER, "https://gateway");
+        this.sourceConfiguration.setProperty(OIDCClientConfiguration.PROP_EXTERNALTOKEN_AUDIENCE, List.of("a1", "a2"));
+        this.sourceConfiguration.setProperty(OIDCClientConfiguration.PROP_EXTERNALTOKEN_ALGORITHMS, List.of("RS256"));
+        this.sourceConfiguration.setProperty(OIDCClientConfiguration.PROP_EXTERNALTOKEN_USERISSUER, "https://idp");
+
+        assertTrue(this.configuration.isExternalTokenEnabled());
+        assertEquals("X-Token", this.configuration.getExternalTokenHeader());
+        assertEquals("https://gateway/jwks", this.configuration.getExternalTokenJWKSURI());
+        assertEquals("https://gateway", this.configuration.getExternalTokenIssuer());
+        assertEquals(List.of("a1", "a2"), this.configuration.getExternalTokenAudience());
+        assertEquals(List.of("RS256"), this.configuration.getExternalTokenAlgorithms());
+        assertEquals("https://idp", this.configuration.getExternalTokenUserIssuer());
+    }
+
+    @Test
+    void getExternalTokenFromWikiConfig()
+    {
+        // Not set in the wiki: the xwiki.properties value is used
+        this.sourceConfiguration.setProperty(OIDCClientConfiguration.PROP_EXTERNALTOKEN_ENABLED, true);
+        this.sourceConfiguration.setProperty(OIDCClientConfiguration.PROP_EXTERNALTOKEN_ISSUER, "https://gateway");
+
+        assertTrue(this.configuration.isExternalTokenEnabled());
+        assertEquals("https://gateway", this.configuration.getExternalTokenIssuer());
+
+        // Set in the OIDC clients configuration of the wiki
+        when(this.clientsConfigurationStore.getExternalTokenEnabled()).thenReturn(false);
+        when(this.clientsConfigurationStore.getExternalTokenHeader()).thenReturn(" X-Wiki-Token ");
+        when(this.clientsConfigurationStore.getExternalTokenJWKSURI()).thenReturn("https://wiki-gateway/jwks");
+        when(this.clientsConfigurationStore.getExternalTokenIssuer()).thenReturn("https://wiki-gateway");
+        when(this.clientsConfigurationStore.getExternalTokenAudience()).thenReturn(List.of("xwiki"));
+        when(this.clientsConfigurationStore.getExternalTokenAlgorithms()).thenReturn(List.of("ES256", "RS256"));
+        when(this.clientsConfigurationStore.getExternalTokenUserIssuer()).thenReturn("https://wiki-idp");
+
+        assertFalse(this.configuration.isExternalTokenEnabled());
+        assertEquals("X-Wiki-Token", this.configuration.getExternalTokenHeader());
+        assertEquals("https://wiki-gateway/jwks", this.configuration.getExternalTokenJWKSURI());
+        assertEquals("https://wiki-gateway", this.configuration.getExternalTokenIssuer());
+        assertEquals(List.of("xwiki"), this.configuration.getExternalTokenAudience());
+        assertEquals(List.of("ES256", "RS256"), this.configuration.getExternalTokenAlgorithms());
+        assertEquals("https://wiki-idp", this.configuration.getExternalTokenUserIssuer());
+    }
+
+    @Test
+    void getExternalTokenIgnoresClientConfigurations() throws Exception
+    {
+        org.xwiki.contrib.oidc.auth.store.OIDCClientConfiguration defaultConfiguration = setUpWikiConfig();
+        when(defaultConfiguration.getUserInfoRefreshRate()).thenReturn(1000);
+        when(this.clientsConfigurationStore.getExternalTokenIssuer()).thenReturn("https://gateway");
+
+        // Another configuration, selected by the user (through the client configuration cookie, remembered in the
+        // session)
+        org.xwiki.contrib.oidc.auth.store.OIDCClientConfiguration selectedConfiguration =
+            mock(org.xwiki.contrib.oidc.auth.store.OIDCClientConfiguration.class);
+        when(this.oidcClientConfigurationStore.getOIDCClientConfiguration("selected"))
+            .thenReturn(selectedConfiguration);
+        when(selectedConfiguration.getUserInfoRefreshRate()).thenReturn(2000);
+        when(this.execution.getContext()).thenReturn(new ExecutionContext());
+        initializeHTTPSession();
+        this.configuration.setSessionAttribute(OIDCClientConfiguration.DEFAULT_CLIENT_CONFIGURATION_PROPERTY,
+            "selected");
+
+        // The other settings follow the selected configuration
+        assertEquals(2000, this.configuration.getUserInfoRefreshRate());
+        // Not the external token ones, which are the same for all the client configurations
+        assertEquals("https://gateway", this.configuration.getExternalTokenIssuer());
+    }
+
+    @Test
+    void contextSessionSelectsDefaultConfiguration() throws Exception
+    {
+        org.xwiki.contrib.oidc.auth.store.OIDCClientConfiguration defaultConfiguration = setUpWikiConfig();
+        when(defaultConfiguration.getUserInfoRefreshRate()).thenReturn(1000);
+
+        org.xwiki.contrib.oidc.auth.store.OIDCClientConfiguration selectedConfiguration =
+            mock(org.xwiki.contrib.oidc.auth.store.OIDCClientConfiguration.class);
+        when(this.oidcClientConfigurationStore.getOIDCClientConfiguration("selected"))
+            .thenReturn(selectedConfiguration);
+        when(selectedConfiguration.getUserInfoRefreshRate()).thenReturn(2000);
+        when(this.execution.getContext()).thenReturn(new ExecutionContext());
+        initializeHTTPSession();
+        this.configuration.setSessionAttribute(OIDCClientConfiguration.DEFAULT_CLIENT_CONFIGURATION_PROPERTY,
+            "selected");
+
+        // What the external token authentication does: select the default configuration in an OIDC session which only
+        // lives in the execution context
+        Map<String, Object> contextSession = new HashMap<>();
+        contextSession.put(OIDCClientConfiguration.DEFAULT_CLIENT_CONFIGURATION_PROPERTY,
+            this.configuration.getDefaultOIDCProviderName());
+        this.configuration.setContextOIDCSession(contextSession);
+
+        assertEquals("wiki", this.configuration.getDefaultOIDCProviderName());
+        assertEquals(1000, this.configuration.getUserInfoRefreshRate());
+
+        // Back to the configuration selected in the HTTP session
+        this.configuration.setContextOIDCSession(null);
+
+        assertEquals(2000, this.configuration.getUserInfoRefreshRate());
     }
 
     @Test
