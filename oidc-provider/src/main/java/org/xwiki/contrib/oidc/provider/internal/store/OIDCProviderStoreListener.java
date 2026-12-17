@@ -59,7 +59,7 @@ public class OIDCProviderStoreListener extends AbstractEventListener
     public void onEvent(Event event, Object source, Object data)
     {
         if (event instanceof AuthorizationCodeCreatedEvent) {
-            this.storeProvider.get().getAuthorizationSessionMap().put(((AuthorizationCodeCreatedEvent) event).getCode(),
+            this.storeProvider.get().addAuthorizationSession(((AuthorizationCodeCreatedEvent) event).getCode(),
                 (AuthorizationSession) source);
         } else if (event instanceof AuthorizationCodeDeletedEvent) {
             this.storeProvider.get().getAuthorizationSessionMap()
