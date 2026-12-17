@@ -83,6 +83,7 @@ import org.xwiki.environment.Environment;
 import org.xwiki.instance.InstanceIdManager;
 import org.xwiki.localization.ContextualLocalizationManager;
 import org.xwiki.model.reference.DocumentReference;
+import org.xwiki.observation.remote.RemoteObservationManagerConfiguration;
 import org.xwiki.properties.ConverterManager;
 import org.xwiki.query.Query;
 import org.xwiki.query.QueryException;
@@ -208,6 +209,9 @@ class OIDCUserManagerTest
 
     @MockComponent
     InstanceIdManager instanceIdManager;
+
+    @MockComponent
+    RemoteObservationManagerConfiguration remoteObservationConfiguration;
 
     @MockComponent
     TemplateManager templateManager;
