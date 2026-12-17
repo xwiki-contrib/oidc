@@ -20,6 +20,7 @@
 package org.xwiki.contrib.oidc.internal;
 
 import java.net.URI;
+import java.util.Objects;
 import java.util.concurrent.locks.Lock;
 
 import javax.inject.Inject;
@@ -35,6 +36,7 @@ import org.xwiki.contrib.oidc.auth.store.OIDCClientConfiguration;
 import org.xwiki.job.AbstractJob;
 import org.xwiki.job.DefaultJobStatus;
 import org.xwiki.job.DefaultRequest;
+import org.xwiki.observation.remote.RemoteObservationManagerConfiguration;
 
 import com.google.common.util.concurrent.Striped;
 import com.nimbusds.oauth2.sdk.AuthorizationGrant;
@@ -67,6 +69,17 @@ public class OAuth2TokenRenewalJob extends AbstractJob<DefaultRequest, DefaultJo
      */
     public static final String TOKEN_PROPERTY = "token";
 
+    /**
+     * The maximum time to wait (in milliseconds) for another cluster member to save the token it renewed, before
+     * deleting an expired token which failed to be renewed.
+     */
+    private static final long CLUSTER_RENEWAL_WAIT = 2000;
+
+    /**
+     * The interval (in milliseconds) between two checks of a renewal done by another cluster member.
+     */
+    private static final long CLUSTER_RENEWAL_CHECK_INTERVAL = 100;
+
     private final Striped<Lock> renewLock = Striped.lock(10);
 
     @Inject
@@ -74,6 +87,9 @@ public class OAuth2TokenRenewalJob extends AbstractJob<DefaultRequest, DefaultJo
 
     @Inject
     private OAuth2TokenStore tokenStore;
+
+    @Inject
+    private RemoteObservationManagerConfiguration remoteObservationConfiguration;
 
     @Override
     public String getType()
@@ -124,26 +140,78 @@ public class OAuth2TokenRenewalJob extends AbstractJob<DefaultRequest, DefaultJo
             if (nimbusTokenFromStore.toAccessToken().getLifetime() > 60 * 5) {
                 return;
             }
-            OIDCTokenResponse response = requestTokenFromRefreshToken(nimbusTokenFromStore, configuration);
+
+            OIDCTokenResponse response;
+            try {
+                response = requestTokenFromRefreshToken(nimbusTokenFromStore, configuration);
+            } catch (Exception e) {
+                onRenewalFailure(configuration, nimbusTokenFromStore, e);
+
+                return;
+            }
 
             nimbusTokenFromStore.fromAccessToken(response.getTokens().getAccessToken());
             nimbusTokenFromStore.fromRefreshToken(response.getTokens().getRefreshToken());
 
-            tokenStore.saveToken(nimbusTokenFromStore);
-        } catch (Exception e) {
-            logger.error("Failed to renew token [{}]", token.getReference(), e);
+            try {
+                tokenStore.saveToken(nimbusTokenFromStore);
+            } catch (Exception e) {
+                // The renewal succeeded, so never delete the token
+                logger.error("Failed to save renewed token [{}]", token.getReference(), e);
 
-            // In case the renewal fails, we need to check if the access token currently stored is still valid.
-            // If it is not, then we can clean it up.
-            if (token.toAccessToken().getLifetime() <= 0) {
-                tokenStore.deleteToken(token);
+                throw new OAuth2Exception(String.format("Failed to save renewed token [%s] for configuration [%s]",
+                    token.getReference(), configuration.getConfigurationName()), e);
             }
-
-            throw new OAuth2Exception(String.format("Failed to renew token [%s] for configuration [%s]",
-                token.getReference(), configuration.getConfigurationName()));
         } finally {
             lock.unlock();
         }
+    }
+
+    private void onRenewalFailure(OIDCClientConfiguration configuration, NimbusOAuth2Token token,
+        Exception renewalException) throws Exception
+    {
+        String renewedAccessToken = token.getAccessToken();
+
+        // With a provider which does not accept a refresh token used twice, the renewal of the same token by two
+        // cluster members at the same time fails on one of them. Check if the token was renewed in the meantime, giving
+        // the time to the other cluster member to save it, and to its document event to reach this member.
+        OAuth2Token currentToken = tokenStore.getToken(configuration);
+        if (isExpired(currentToken, renewedAccessToken) && this.remoteObservationConfiguration.isEnabled()) {
+            long deadline = System.currentTimeMillis() + CLUSTER_RENEWAL_WAIT;
+            while (isExpired(currentToken, renewedAccessToken) && System.currentTimeMillis() < deadline) {
+                Thread.sleep(CLUSTER_RENEWAL_CHECK_INTERVAL);
+
+                currentToken = tokenStore.getToken(configuration);
+            }
+        }
+
+        if (currentToken != null && !Objects.equals(currentToken.getAccessToken(), renewedAccessToken)) {
+            logger.debug("Failed to renew token [{}] but it was renewed in the meantime", token.getReference(),
+                renewalException);
+
+            return;
+        }
+
+        logger.error("Failed to renew token [{}]", token.getReference(), renewalException);
+
+        // In case the renewal fails, we need to check if the access token currently stored is still valid.
+        // If it is not, then we can clean it up.
+        if (isExpired(currentToken, renewedAccessToken)) {
+            tokenStore.deleteToken(currentToken);
+        }
+
+        throw new OAuth2Exception(String.format("Failed to renew token [%s] for configuration [%s]",
+            token.getReference(), configuration.getConfigurationName()));
+    }
+
+    /**
+     * @return true if the passed token is still the token which failed to be renewed, and it's expired
+     */
+    private boolean isExpired(OAuth2Token currentToken, String renewedAccessToken) throws OAuth2Exception
+    {
+        return currentToken instanceof NimbusOAuth2Token
+            && Objects.equals(currentToken.getAccessToken(), renewedAccessToken)
+            && ((NimbusOAuth2Token) currentToken).toAccessToken().getLifetime() <= 0;
     }
 
     private OIDCTokenResponse requestTokenFromRefreshToken(NimbusOAuth2Token token,
