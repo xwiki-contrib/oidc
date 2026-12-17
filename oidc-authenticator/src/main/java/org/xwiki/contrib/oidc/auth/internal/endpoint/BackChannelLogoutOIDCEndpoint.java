@@ -26,12 +26,13 @@ import javax.inject.Singleton;
 import org.slf4j.Logger;
 import org.xwiki.component.annotation.Component;
 import org.xwiki.contrib.oidc.auth.internal.OIDCClientConfiguration;
-import org.xwiki.contrib.oidc.auth.internal.session.ClientHttpSessions;
+import org.xwiki.contrib.oidc.auth.internal.session.BackChannelLogoutEvent;
 import org.xwiki.contrib.oidc.auth.internal.session.ClientProviders.ClientProvider;
 import org.xwiki.contrib.oidc.provider.internal.OIDCManager;
 import org.xwiki.contrib.oidc.provider.internal.OIDCResourceReference;
 import org.xwiki.contrib.oidc.provider.internal.endpoint.OIDCEndpoint;
 import org.xwiki.contrib.oidc.provider.internal.util.EmptyResponse;
+import org.xwiki.observation.ObservationManager;
 
 import com.nimbusds.jose.JOSEException;
 import com.nimbusds.jose.JOSEObjectType;
@@ -72,7 +73,7 @@ public class BackChannelLogoutOIDCEndpoint implements OIDCEndpoint
     public static final String HINT = "authenticator/backchannel_logout";
 
     @Inject
-    private ClientHttpSessions sessions;
+    private ObservationManager observation;
 
     @Inject
     private OIDCClientConfiguration configuration;
@@ -106,8 +107,9 @@ public class BackChannelLogoutOIDCEndpoint implements OIDCEndpoint
             logoutToken = new LogoutTokenClaimsSet(logoutRequest.getLogoutToken().getJWTClaimsSet());
         }
 
-        // Logout all sessions associated with the indicated user
-        this.sessions.logout(logoutToken.getSubject());
+        // Logout all sessions associated with the indicated user, on all cluster members (the event is also handled
+        // locally)
+        this.observation.notify(new BackChannelLogoutEvent(logoutToken.getSubject().getValue()), null);
 
         return EmptyResponse.OK;
     }
