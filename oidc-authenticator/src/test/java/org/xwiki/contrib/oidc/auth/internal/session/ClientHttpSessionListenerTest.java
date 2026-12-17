@@ -19,6 +19,9 @@
  */
 package org.xwiki.contrib.oidc.auth.internal.session;
 
+import java.util.HashMap;
+import java.util.Map;
+
 import javax.servlet.http.HttpSession;
 
 import org.apache.commons.lang3.SerializationUtils;
@@ -38,9 +41,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 /**
  * Validate {@link ClientHttpSessionListener}.
@@ -62,13 +69,27 @@ class ClientHttpSessionListenerTest
     @InjectComponentManager
     private MockitoComponentManager componentManager;
 
+    /**
+     * @return a session which actually stores its attributes
+     */
+    private static HttpSession mockSession()
+    {
+        Map<String, Object> attributes = new HashMap<>();
+        HttpSession session = mock(HttpSession.class);
+        when(session.getAttribute(anyString())).then(invocation -> attributes.get(invocation.getArgument(0)));
+        doAnswer(invocation -> attributes.put(invocation.getArgument(0), invocation.getArgument(1))).when(session)
+            .setAttribute(anyString(), any());
+
+        return session;
+    }
+
     @Test
     void backChannelLogoutReceivedFromAnotherClusterMember() throws Exception
     {
         ClientHttpSessions sessions = this.componentManager.getInstance(ClientHttpSessions.class);
 
-        HttpSession userSession = mock(HttpSession.class);
-        HttpSession otherUserSession = mock(HttpSession.class);
+        HttpSession userSession = mockSession();
+        HttpSession otherUserSession = mockSession();
         sessions.onLogin(userSession, new Subject(SUBJECT));
         sessions.onLogin(otherUserSession, new Subject("otheruser"));
 
@@ -86,7 +107,7 @@ class ClientHttpSessionListenerTest
     {
         ClientHttpSessions sessions = this.componentManager.getInstance(ClientHttpSessions.class);
 
-        HttpSession session = mock(HttpSession.class);
+        HttpSession session = mockSession();
         sessions.onLogin(session, new Subject(SUBJECT));
 
         this.listener.onEvent(new SessionDestroyedEvent(), session, null);

@@ -57,21 +57,37 @@ class ClientHttpSessionsTest
     @InjectComponentManager
     private MockitoComponentManager componentManager;
 
-    private ServletContext servletContext;
-
     @BeforeEach
     void beforeEach() throws Exception
     {
-        // A servlet context which actually stores its attributes
-        Map<String, Object> attributes = new HashMap<>();
-        this.servletContext = mock(ServletContext.class);
-        when(this.servletContext.getAttribute(anyString())).then(invocation -> attributes.get(invocation.getArgument(0)));
-        doAnswer(invocation -> attributes.put(invocation.getArgument(0), invocation.getArgument(1)))
-            .when(this.servletContext).setAttribute(anyString(), any());
+        ServletContext servletContext = mock(ServletContext.class);
+        storeAttributes(servletContext, new HashMap<>());
 
         ServletEnvironment environment = mock(ServletEnvironment.class);
-        when(environment.getServletContext()).thenReturn(this.servletContext);
+        when(environment.getServletContext()).thenReturn(servletContext);
         this.componentManager.registerComponent(Environment.class, environment);
+    }
+
+    private static void storeAttributes(ServletContext servletContext, Map<String, Object> attributes)
+    {
+        when(servletContext.getAttribute(anyString())).then(invocation -> attributes.get(invocation.getArgument(0)));
+        doAnswer(invocation -> attributes.put(invocation.getArgument(0), invocation.getArgument(1)))
+            .when(servletContext).setAttribute(anyString(), any());
+    }
+
+    /**
+     * @param attributes the attributes of the session
+     * @return a new instance of {@link HttpSession} (as created each time the same session is converted from jakarta
+     *         to javax since XWiki 17.0.0)
+     */
+    private static HttpSession mockSession(Map<String, Object> attributes)
+    {
+        HttpSession session = mock(HttpSession.class);
+        when(session.getAttribute(anyString())).then(invocation -> attributes.get(invocation.getArgument(0)));
+        doAnswer(invocation -> attributes.put(invocation.getArgument(0), invocation.getArgument(1))).when(session)
+            .setAttribute(anyString(), any());
+
+        return session;
     }
 
     /**
@@ -87,8 +103,8 @@ class ClientHttpSessionsTest
     @Test
     void logoutSubjectAfterReload() throws Exception
     {
-        HttpSession userSession = mock(HttpSession.class);
-        HttpSession otherUserSession = mock(HttpSession.class);
+        HttpSession userSession = mockSession(new HashMap<>());
+        HttpSession otherUserSession = mockSession(new HashMap<>());
 
         ClientHttpSessions sessions = newInstance();
         sessions.onLogin(userSession, SUBJECT);
@@ -103,7 +119,7 @@ class ClientHttpSessionsTest
     @Test
     void sessionDestroyedAfterReload() throws Exception
     {
-        HttpSession session = mock(HttpSession.class);
+        HttpSession session = mockSession(new HashMap<>());
 
         newInstance().onLogin(session, SUBJECT);
 
@@ -115,9 +131,94 @@ class ClientHttpSessionsTest
     }
 
     @Test
+    void sessionDestroyedDuringReload() throws Exception
+    {
+        HttpSession session = mockSession(new HashMap<>());
+
+        newInstance().onLogin(session, SUBJECT);
+
+        // The session is destroyed while the extension is being reloaded, so nobody is notified
+        when(session.getAttribute(anyString())).thenThrow(IllegalStateException.class);
+
+        // The new instance forgets the destroyed session
+        newInstance().logout(SUBJECT.getValue());
+
+        verify(session, never()).invalidate();
+    }
+
+    @Test
+    void staleEntryForgottenWhenLoggingOut() throws Exception
+    {
+        Map<String, Object> attributes = new HashMap<>();
+        HttpSession session = mockSession(attributes);
+
+        ClientHttpSessions sessions = newInstance();
+        sessions.onLogin(session, SUBJECT);
+
+        // The session is associated with another key (for example by an older version of the extension)
+        attributes.put(ClientHttpSessions.SESSION_KEY_ATTRIBUTE, "otherkey");
+
+        sessions.logout(SUBJECT.getValue());
+
+        verify(session, never()).invalidate();
+    }
+
+    @Test
+    void sessionDestroyedWithAnotherInstanceOfTheSession() throws Exception
+    {
+        Map<String, Object> attributes = new HashMap<>();
+        HttpSession loginSession = mockSession(attributes);
+        HttpSession destroyedSession = mockSession(attributes);
+
+        ClientHttpSessions sessions = newInstance();
+        sessions.onLogin(loginSession, SUBJECT);
+        sessions.onSessionDestroyed(destroyedSession);
+        sessions.logout(SUBJECT.getValue());
+
+        verify(loginSession, never()).invalidate();
+    }
+
+    @Test
+    void loginTwiceWithTheSameSession() throws Exception
+    {
+        Map<String, Object> attributes = new HashMap<>();
+        HttpSession session = mockSession(attributes);
+
+        ClientHttpSessions sessions = newInstance();
+        HttpSession sameSession = mockSession(attributes);
+        sessions.onLogin(session, SUBJECT);
+        sessions.onLogin(sameSession, new Subject("otheruser"));
+
+        // The session is now associated with the second user only
+        sessions.logout(SUBJECT.getValue());
+        verify(session, never()).invalidate();
+        verify(sameSession, never()).invalidate();
+
+        sessions.logout("otheruser");
+        verify(sameSession).invalidate();
+    }
+
+    @Test
+    void logoutSession() throws Exception
+    {
+        HttpSession session = mockSession(new HashMap<>());
+
+        ClientHttpSessions sessions = newInstance();
+        sessions.onLogin(session, SUBJECT);
+        sessions.logout(session);
+
+        verify(session).invalidate();
+
+        // The session is forgotten
+        sessions.logout(SUBJECT.getValue());
+
+        verify(session).invalidate();
+    }
+
+    @Test
     void logoutAlreadyInvalidatedSession() throws Exception
     {
-        HttpSession session = mock(HttpSession.class);
+        HttpSession session = mockSession(new HashMap<>());
         doThrow(IllegalStateException.class).when(session).invalidate();
 
         ClientHttpSessions sessions = newInstance();
