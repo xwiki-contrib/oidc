@@ -32,7 +32,7 @@
   <properties>
     <xwiki.extension.name>OAuth2 Client</xwiki.extension.name>
     <xwiki.extension.description>Client for interacting with OAuth2 tokens</xwiki.extension.description>
-    <xwiki.jacoco.instructionRatio>0.17</xwiki.jacoco.instructionRatio>
+    <xwiki.jacoco.instructionRatio>0.18</xwiki.jacoco.instructionRatio>
   </properties>
   <dependencies>
     <dependency>

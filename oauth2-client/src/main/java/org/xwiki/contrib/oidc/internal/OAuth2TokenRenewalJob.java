@@ -24,7 +24,6 @@ import java.util.concurrent.locks.Lock;
 
 import javax.inject.Inject;
 import javax.inject.Named;
-import javax.inject.Singleton;
 
 import org.xwiki.component.annotation.Component;
 import org.xwiki.contrib.oidc.OAuth2Exception;
@@ -53,7 +52,6 @@ import com.nimbusds.openid.connect.sdk.OIDCTokenResponse;
  * @since 2.16.0
  */
 @Component
-@Singleton
 @Named(OAuth2TokenRenewalJob.JOB_TYPE)
 public class OAuth2TokenRenewalJob extends AbstractJob<DefaultRequest, DefaultJobStatus<DefaultRequest>>
 {
@@ -67,7 +65,11 @@ public class OAuth2TokenRenewalJob extends AbstractJob<DefaultRequest, DefaultJo
      */
     public static final String TOKEN_PROPERTY = "token";
 
-    private final Striped<Lock> renewLock = Striped.lock(10);
+    /**
+     * Prevent the same token from being renewed concurrently. Static since each renewal uses its own job instance (a
+     * job keeps its request and status in fields).
+     */
+    private static final Striped<Lock> RENEW_LOCK = Striped.lock(10);
 
     @Inject
     private org.xwiki.contrib.oidc.auth.internal.OIDCClientConfiguration authConfig;
@@ -109,7 +111,7 @@ public class OAuth2TokenRenewalJob extends AbstractJob<DefaultRequest, DefaultJo
     private void renewToken(OIDCClientConfiguration configuration, NimbusOAuth2Token token) throws Exception
     {
         // lock on the object reference
-        Lock lock = renewLock.get(token.getReference());
+        Lock lock = RENEW_LOCK.get(token.getReference());
         lock.lock();
         try {
             // Get again the token to ensure that we have the last token even if another thread did a renewal while
