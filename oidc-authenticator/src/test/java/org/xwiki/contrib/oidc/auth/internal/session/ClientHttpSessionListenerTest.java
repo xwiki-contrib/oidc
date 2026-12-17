@@ -24,10 +24,12 @@ import javax.servlet.http.HttpSession;
 import org.apache.commons.lang3.SerializationUtils;
 import org.junit.jupiter.api.Test;
 import org.xwiki.container.servlet.events.SessionDestroyedEvent;
+import org.xwiki.environment.Environment;
 import org.xwiki.test.annotation.ComponentList;
 import org.xwiki.test.junit5.mockito.ComponentTest;
 import org.xwiki.test.junit5.mockito.InjectComponentManager;
 import org.xwiki.test.junit5.mockito.InjectMockComponents;
+import org.xwiki.test.junit5.mockito.MockComponent;
 import org.xwiki.test.mockito.MockitoComponentManager;
 
 import com.nimbusds.oauth2.sdk.id.Subject;
@@ -53,6 +55,9 @@ class ClientHttpSessionListenerTest
 
     @InjectMockComponents
     private ClientHttpSessionListener listener;
+
+    @MockComponent
+    private Environment environment;
 
     @InjectComponentManager
     private MockitoComponentManager componentManager;

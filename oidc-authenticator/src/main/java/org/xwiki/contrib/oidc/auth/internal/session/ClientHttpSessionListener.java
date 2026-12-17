@@ -29,8 +29,6 @@ import org.xwiki.container.servlet.events.SessionDestroyedEvent;
 import org.xwiki.observation.AbstractEventListener;
 import org.xwiki.observation.event.Event;
 
-import com.nimbusds.oauth2.sdk.id.Subject;
-
 /**
  * Update {@link ClientHttpSessions}: forget the destroyed sessions and log out the sessions targeted by a back-channel
  * logout request (received by this cluster member or by another one).
@@ -63,7 +61,7 @@ public class ClientHttpSessionListener extends AbstractEventListener
     public void onEvent(Event event, Object source, Object data)
     {
         if (event instanceof BackChannelLogoutEvent) {
-            this.sessions.logout(new Subject(((BackChannelLogoutEvent) event).getSubject()));
+            this.sessions.logout(((BackChannelLogoutEvent) event).getSubject());
         } else {
             this.sessions.onSessionDestroyed((HttpSession) source);
         }

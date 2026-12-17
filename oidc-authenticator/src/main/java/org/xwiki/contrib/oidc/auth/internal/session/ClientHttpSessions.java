@@ -23,40 +23,78 @@ import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.locks.ReentrantReadWriteLock;
 
+import javax.inject.Inject;
 import javax.inject.Singleton;
+import javax.servlet.ServletContext;
 import javax.servlet.http.HttpSession;
 
 import org.xwiki.component.annotation.Component;
+import org.xwiki.component.phase.Initializable;
+import org.xwiki.environment.Environment;
+import org.xwiki.environment.internal.ServletEnvironment;
 
 import com.nimbusds.oauth2.sdk.id.Subject;
 
 /**
  * A helper to access all sessions.
+ * <p>
+ * The sessions are remembered in an attribute of the servlet context, and only with types coming from the JVM or the
+ * servlet API, so that they survive a reload of the extension (which happens when any JAR extension installed at root
+ * level is upgraded or uninstalled).
+ * </p>
  *
  * @version $Id: c60ed9b2455052c9b46af99f25f8ca47120c6e9e $
  * @since 2.4.0
  */
+// TODO: rely on the HTTP sessions tracked by XWiki (with the subject stored in a session attribute) instead of
+// maintaining a separate list, once XWIKI-26387 (Provide a public API to access the current HTTP sessions) is
+// available in the minimum supported version of XWiki
 @Component(roles = ClientHttpSessions.class)
 @Singleton
-public class ClientHttpSessions
+public class ClientHttpSessions implements Initializable
 {
-    private final class ProviderSession
+    /**
+     * The name of the servlet context attribute containing the subject associated with each authenticated session.
+     * <p>
+     * The structure of the stored value must never change in a way incompatible with older versions of this extension,
+     * since it can be shared by several versions during an upgrade.
+     * </p>
+     */
+    static final String SESSIONS_ATTRIBUTE =
+        "org.xwiki.contrib.oidc.auth.internal.session.ClientHttpSessions.sessions";
+
+    @Inject
+    private Environment environment;
+
+    /**
+     * The subject associated with each authenticated session (with identity based keys since the same session object
+     * is shared between requests). Also used as lock for its own access, since it's the only lock shared with the
+     * instances created before a reload of the extension.
+     */
+    private Map<HttpSession, String> sessions;
+
+    @Override
+    @SuppressWarnings("unchecked")
+    public void initialize()
     {
-        private HttpSession httpSession;
+        if (this.environment instanceof ServletEnvironment) {
+            ServletContext servletContext = ((ServletEnvironment) this.environment).getServletContext();
 
-        private Subject subject;
-
-        private ProviderSession(HttpSession httpSession)
-        {
-            this.httpSession = httpSession;
+            synchronized (servletContext) {
+                Object storedSessions = servletContext.getAttribute(SESSIONS_ATTRIBUTE);
+                if (storedSessions instanceof Map) {
+                    this.sessions = (Map<HttpSession, String>) storedSessions;
+                } else {
+                    this.sessions = new IdentityHashMap<>();
+                    servletContext.setAttribute(SESSIONS_ATTRIBUTE, this.sessions);
+                }
+            }
+        } else {
+            // Not running in a servlet container (for example in tests), there is no HTTP session to remember anyway
+            this.sessions = new IdentityHashMap<>();
         }
     }
-
-    private final Map<HttpSession, ProviderSession> sessions = new IdentityHashMap<>();
-
-    private final ReentrantReadWriteLock lock = new ReentrantReadWriteLock();
 
     /**
      * @param session the session that just been authenticated
@@ -64,20 +102,8 @@ public class ClientHttpSessions
      */
     public void onLogin(HttpSession session, Subject subject)
     {
-        this.lock.writeLock().lock();
-
-        try {
-            ProviderSession providerSession = this.sessions.get(session);
-
-            if (providerSession == null) {
-                providerSession = new ProviderSession(session);
-
-                this.sessions.put(session, providerSession);
-            }
-
-            providerSession.subject = subject;
-        } finally {
-            this.lock.writeLock().unlock();
+        synchronized (this.sessions) {
+            this.sessions.put(session, subject.getValue());
         }
     }
 
@@ -86,41 +112,27 @@ public class ClientHttpSessions
      */
     public void onSessionDestroyed(HttpSession session)
     {
-        this.lock.writeLock().lock();
-
-        try {
+        synchronized (this.sessions) {
             this.sessions.remove(session);
-        } finally {
-            this.lock.writeLock().unlock();
         }
     }
 
     /**
-     * @param subject the subject of the sessions to logout
+     * @param subject the subject of the sessions to logout (for example {@code 248289761001})
      */
-    public void logout(Subject subject)
+    public void logout(String subject)
     {
-        this.lock.readLock().lock();
+        List<HttpSession> sessionToLogout = new ArrayList<>();
 
-        List<HttpSession> sessionToLogout = null;
-
-        try {
-
-            for (Map.Entry<HttpSession, ProviderSession> entry : this.sessions.entrySet()) {
-                if (subject.equals(entry.getValue().subject)) {
-                    if (sessionToLogout == null) {
-                        sessionToLogout = new ArrayList<>();
-                    }
+        synchronized (this.sessions) {
+            for (Map.Entry<HttpSession, String> entry : this.sessions.entrySet()) {
+                if (subject.equals(entry.getValue())) {
                     sessionToLogout.add(entry.getKey());
                 }
             }
-        } finally {
-            this.lock.readLock().unlock();
         }
 
-        if (sessionToLogout != null) {
-            sessionToLogout.forEach(this::logout);
-        }
+        sessionToLogout.forEach(this::logout);
     }
 
     /**
@@ -128,21 +140,15 @@ public class ClientHttpSessions
      */
     public void logout(HttpSession session)
     {
-        this.lock.writeLock().lock();
-
         try {
-            try {
-                // Destroy the whole session, if any, so that any private data stored in the session won't be accessible
-                // by the next user on the same computer
-                session.invalidate();
-            } catch (IllegalStateException e) {
-                // The session is already invalidated, nothing to do
-            }
-
-            // Forget the session
-            this.sessions.remove(session);
-        } finally {
-            this.lock.writeLock().unlock();
+            // Destroy the whole session, if any, so that any private data stored in the session won't be accessible
+            // by the next user on the same computer
+            session.invalidate();
+        } catch (IllegalStateException e) {
+            // The session is already invalidated, nothing to do
         }
+
+        // Forget the session
+        onSessionDestroyed(session);
     }
 }
