@@ -682,6 +682,8 @@ class CallbackOIDCEndpointTest
         startSilentAuthorization();
 
         assertSilentAuthenticationFailed(callback("error=invalid_request&state=" + STATE));
+        assertEquals("The provider refused to silently re-authenticate the user ([invalid_request] : null)",
+            this.logCapture.getMessage(0));
     }
 
     /**
@@ -695,6 +697,8 @@ class CallbackOIDCEndpointTest
 
         assertSilentAuthenticationFailed(callback("state=" + STATE + "&iss=" + OTHER_ISSUER
             + "&token_type=Bearer&access_token=myaccesstoken&id_token=" + signedIDToken(claims().build()).serialize()));
+        assertEquals("Failed to silently re-authenticate the user, who stays unauthenticated: Invalid issuer: was"
+            + " expecting [" + this.issuer + "] and got [" + OTHER_ISSUER + "]", this.logCapture.getMessage(0));
     }
 
     @Test
@@ -705,6 +709,8 @@ class CallbackOIDCEndpointTest
         JWT idToken = signedIDToken(claims().expirationTime(new Date(System.currentTimeMillis() - 3600000L)).build());
 
         assertSilentAuthenticationFailed(callbackWithIDToken(idToken));
+        assertEquals("Failed to silently re-authenticate the user, who stays unauthenticated: BadJWTException: Expired"
+            + " JWT", this.logCapture.getMessage(0));
     }
 
     @Test
@@ -736,6 +742,24 @@ class CallbackOIDCEndpointTest
         assertEquals(HTTPResponse.SC_BAD_REQUEST, httpResponse.getStatusCode());
         assertNull(httpResponse.getLocation());
         verify(this.silentReauthentication, never()).forget();
+    }
+
+    /**
+     * A user refused by the client configuration during a silent authentication stays a guest on the requested page,
+     * instead of getting the "not allowed" page meant for an interactive login.
+     */
+    @Test
+    void callbackWithNotAllowedUserWhenSilent() throws Exception
+    {
+        when(this.users.updateUser(any(UserInfo.class)))
+            .thenThrow(new OIDCUserNotAllowedException("The user is not allowed to authenticate"));
+
+        startSilentAuthorization();
+
+        assertSilentAuthenticationFailed(callbackWithIDToken(signedIDToken(claims().build())));
+        verify(this.oidc, never()).executeTemplate(CallbackOIDCEndpoint.NOTALLOWED_TEMPLATE, HTTPResponse.SC_FORBIDDEN);
+        assertEquals("Failed to silently re-authenticate the user, who stays unauthenticated: "
+            + "OIDCUserNotAllowedException: The user is not allowed to authenticate", this.logCapture.getMessage(0));
     }
 
     /**
