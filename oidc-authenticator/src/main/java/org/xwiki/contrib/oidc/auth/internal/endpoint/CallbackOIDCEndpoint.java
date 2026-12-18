@@ -50,6 +50,7 @@ import org.xwiki.contrib.oidc.auth.internal.OIDCIdTokenValidator;
 import org.xwiki.contrib.oidc.auth.internal.OIDCSilentReauthentication;
 import org.xwiki.contrib.oidc.auth.internal.OIDCTokenRequestHelper;
 import org.xwiki.contrib.oidc.auth.internal.OIDCUserManager;
+import org.xwiki.contrib.oidc.auth.internal.OIDCUserNotAllowedException;
 import org.xwiki.contrib.oidc.auth.internal.session.ClientHttpSessions;
 import org.xwiki.contrib.oidc.provider.internal.OIDCManager;
 import org.xwiki.contrib.oidc.provider.internal.OIDCProviderException;
@@ -111,6 +112,11 @@ public class CallbackOIDCEndpoint implements OIDCEndpoint
     public static final String HINT = "authenticator/callback";
 
     /**
+     * The template displayed when the user is not allowed to log in.
+     */
+    public static final String NOTALLOWED_TEMPLATE = "oidc/client/notallowed.vm";
+
+    /**
      * The errors sent back by the provider when it cannot authenticate the user without interaction.
      */
     private static final Set<String> SILENT_AUTHENTICATION_ERRORS =
@@ -169,6 +175,8 @@ public class CallbackOIDCEndpoint implements OIDCEndpoint
         lock.lock();
         try {
             return handle(httpRequest, authorizationResponse);
+        } catch (OIDCUserNotAllowedException e) {
+            return notAllowed(e);
         } finally {
             lock.unlock();
         }
@@ -301,16 +309,19 @@ public class CallbackOIDCEndpoint implements OIDCEndpoint
         AccessToken accessToken = authenticationResponse.getAccessToken();
         RefreshToken refreshToken = null;
 
-        this.logger.debug("Auth response: the provider sent back the access token [{}]", accessToken);
-        if (accessToken == null) {
-            this.logger.debug("Auth response: the provider did not sent back the authorization code [{}]",
-                authenticationResponse.getAuthorizationCode());
+        if (accessToken != null) {
+            this.logger.debug("Auth response: the provider sent back an access token of type [{}]",
+                accessToken.getType());
+        } else {
+            this.logger.debug("Auth response: the provider did not send back an access token, authorization code "
+                + "received: [{}]", authenticationResponse.getAuthorizationCode() != null);
 
             if (authenticationResponse.getAuthorizationCode() != null) {
                 OIDCTokenResponse tokenResponse = requestTokenFromAuthenticationResponse(authenticationResponse);
 
                 accessToken = tokenResponse.getTokens().getBearerAccessToken();
                 refreshToken = tokenResponse.getTokens().getRefreshToken();
+                OIDCTokenRequestHelper.logRefreshTokenExpiration(tokenResponse, this.logger);
 
                 // Also parse and validate the id token if we don't already have it
                 if (configuration.isAuthenticationConfiguration() && idToken == null) {
@@ -338,6 +349,28 @@ public class CallbackOIDCEndpoint implements OIDCEndpoint
 
         // Redirect to original request
         return new RedirectResponse(this.configuration.getSuccessRedirectURI());
+    }
+
+    /**
+     * Tell the user they are not allowed to log in. It's an expected situation (the client configuration refuses the
+     * user), so no technical error is shown, and the reason is only logged for the administrator since it would expose
+     * details about the configuration.
+     */
+    private Response notAllowed(OIDCUserNotAllowedException e) throws Exception
+    {
+        // The id token of the refused user is still in the session at this point
+        IDTokenClaimsSet idToken = this.configuration.getIdToken();
+        if (idToken != null) {
+            this.logger.warn("The user with subject [{}] from provider [{}] is not allowed to log in: {}",
+                idToken.getSubject(), idToken.getIssuer(), e.getMessage());
+        } else {
+            this.logger.warn("The user is not allowed to log in: {}", e.getMessage());
+        }
+
+        // Forget the tokens of a user who did not end up authenticated
+        this.configuration.resetOIDCSession();
+
+        return this.oidc.executeTemplate(NOTALLOWED_TEMPLATE, HTTPResponse.SC_FORBIDDEN);
     }
 
     private Response validateState(AuthorizationResponse authorizationResponse)

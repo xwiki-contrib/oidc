@@ -19,44 +19,116 @@
  */
 package org.xwiki.contrib.oidc.auth.internal.session;
 
-import java.util.ArrayList;
-import java.util.IdentityHashMap;
-import java.util.List;
+import java.util.AbstractMap.SimpleImmutableEntry;
 import java.util.Map;
-import java.util.concurrent.locks.ReentrantReadWriteLock;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 
+import javax.inject.Inject;
 import javax.inject.Singleton;
+import javax.servlet.ServletContext;
 import javax.servlet.http.HttpSession;
 
 import org.xwiki.component.annotation.Component;
+import org.xwiki.component.phase.Initializable;
+import org.xwiki.environment.Environment;
+import org.xwiki.environment.internal.ServletEnvironment;
 
 import com.nimbusds.oauth2.sdk.id.Subject;
 
 /**
  * A helper to access all sessions.
+ * <p>
+ * The sessions are remembered in an attribute of the servlet context, and only with types coming from the JVM or the
+ * servlet API, so that they survive a reload of the extension (which happens when any JAR extension installed at root
+ * level is upgraded or uninstalled).
+ * </p>
+ * <p>
+ * Each session is identified by a random key stored in one of its attributes, since the servlet specification gives no
+ * guarantee about the equality of the {@link HttpSession} instances (since XWiki 17.0.0, a new {@code javax} wrapper
+ * of the {@code jakarta} session is created each time it's converted) and the session id can change during the
+ * session (it's changed when the user authenticates, to prevent session fixation).
+ * </p>
  *
  * @version $Id: c60ed9b2455052c9b46af99f25f8ca47120c6e9e $
  * @since 2.4.0
  */
+// TODO: rely on the HTTP sessions tracked by XWiki (with the subject stored in a session attribute) instead of
+// maintaining a separate list, once XWIKI-26387 (Provide a public API to access the current HTTP sessions) is
+// available in the minimum supported version of XWiki
 @Component(roles = ClientHttpSessions.class)
 @Singleton
-public class ClientHttpSessions
+public class ClientHttpSessions implements Initializable
 {
-    private final class ProviderSession
+    /**
+     * The name of the servlet context attribute containing the authenticated sessions.
+     * <p>
+     * The structure of the stored value must never change in a way incompatible with older versions of this extension,
+     * since it can be shared by several versions during an upgrade.
+     * </p>
+     */
+    static final String SESSIONS_ATTRIBUTE =
+        "org.xwiki.contrib.oidc.auth.internal.session.ClientHttpSessions.sessions";
+
+    /**
+     * The name of the session attribute containing the key of the session in {@link #sessions}.
+     */
+    static final String SESSION_KEY_ATTRIBUTE = "org.xwiki.contrib.oidc.auth.internal.session.ClientHttpSessions.key";
+
+    @Inject
+    private Environment environment;
+
+    /**
+     * The authenticated sessions and their subject, indexed by the key stored in each session.
+     */
+    private ConcurrentMap<String, Map.Entry<HttpSession, String>> sessions;
+
+    @Override
+    @SuppressWarnings("unchecked")
+    public void initialize()
     {
-        private HttpSession httpSession;
+        if (this.environment instanceof ServletEnvironment) {
+            ServletContext servletContext = ((ServletEnvironment) this.environment).getServletContext();
 
-        private Subject subject;
-
-        private ProviderSession(HttpSession httpSession)
-        {
-            this.httpSession = httpSession;
+            synchronized (servletContext) {
+                Object storedSessions = servletContext.getAttribute(SESSIONS_ATTRIBUTE);
+                if (storedSessions instanceof ConcurrentMap) {
+                    this.sessions = (ConcurrentMap<String, Map.Entry<HttpSession, String>>) storedSessions;
+                } else {
+                    this.sessions = new ConcurrentHashMap<>();
+                    servletContext.setAttribute(SESSIONS_ATTRIBUTE, this.sessions);
+                }
+            }
+        } else {
+            // Not running in a servlet container (for example in tests), there is no HTTP session to remember anyway
+            this.sessions = new ConcurrentHashMap<>();
         }
+
+        // Forget the sessions destroyed while the extension was being reloaded (no listener was registered then)
+        this.sessions.forEach(this::removeIfStale);
     }
 
-    private final Map<HttpSession, ProviderSession> sessions = new IdentityHashMap<>();
+    /**
+     * Forget the entry if its session does not hold its key anymore: the session was destroyed without this component
+     * being notified, or it was associated with another key.
+     * 
+     * @return true if the entry was removed
+     */
+    private boolean removeIfStale(String key, Map.Entry<HttpSession, String> entry)
+    {
+        return !key.equals(getKey(entry.getKey())) && this.sessions.remove(key, entry);
+    }
 
-    private final ReentrantReadWriteLock lock = new ReentrantReadWriteLock();
+    private String getKey(HttpSession session)
+    {
+        try {
+            return (String) session.getAttribute(SESSION_KEY_ATTRIBUTE);
+        } catch (IllegalStateException e) {
+            // The session is already invalidated
+            return null;
+        }
+    }
 
     /**
      * @param session the session that just been authenticated
@@ -64,21 +136,18 @@ public class ClientHttpSessions
      */
     public void onLogin(HttpSession session, Subject subject)
     {
-        this.lock.writeLock().lock();
-
-        try {
-            ProviderSession providerSession = this.sessions.get(session);
-
-            if (providerSession == null) {
-                providerSession = new ProviderSession(session);
-
-                this.sessions.put(session, providerSession);
+        String key;
+        // Make sure two concurrent logins with the same session don't associate it with two different keys (the session
+        // object itself cannot be used as lock since it's not always the same instance)
+        synchronized (this) {
+            key = getKey(session);
+            if (key == null) {
+                key = UUID.randomUUID().toString();
+                session.setAttribute(SESSION_KEY_ATTRIBUTE, key);
             }
-
-            providerSession.subject = subject;
-        } finally {
-            this.lock.writeLock().unlock();
         }
+
+        this.sessions.put(key, new SimpleImmutableEntry<>(session, subject.getValue()));
     }
 
     /**
@@ -86,40 +155,29 @@ public class ClientHttpSessions
      */
     public void onSessionDestroyed(HttpSession session)
     {
-        this.lock.writeLock().lock();
-
-        try {
-            this.sessions.remove(session);
-        } finally {
-            this.lock.writeLock().unlock();
+        String key = getKey(session);
+        if (key != null) {
+            this.sessions.remove(key);
         }
     }
 
     /**
-     * @param subject the subject of the sessions to logout
+     * @param subject the subject of the sessions to logout (for example {@code 248289761001})
      */
-    public void logout(Subject subject)
+    public void logout(String subject)
     {
-        this.lock.readLock().lock();
-
-        List<HttpSession> sessionToLogout = null;
-
-        try {
-
-            for (Map.Entry<HttpSession, ProviderSession> entry : this.sessions.entrySet()) {
-                if (subject.equals(entry.getValue().subject)) {
-                    if (sessionToLogout == null) {
-                        sessionToLogout = new ArrayList<>();
-                    }
-                    sessionToLogout.add(entry.getKey());
-                }
+        // Removing entries while iterating is supported by ConcurrentHashMap (its iterators are weakly consistent)
+        for (Map.Entry<String, Map.Entry<HttpSession, String>> entry : this.sessions.entrySet()) {
+            // Take the opportunity to clean the sessions we failed to forget
+            if (removeIfStale(entry.getKey(), entry.getValue())) {
+                continue;
             }
-        } finally {
-            this.lock.readLock().unlock();
-        }
 
-        if (sessionToLogout != null) {
-            sessionToLogout.forEach(this::logout);
+            // Forget the session, only if it was not associated with another subject in the meantime (and only once
+            // when the same subject is logged out concurrently)
+            if (subject.equals(entry.getValue().getValue()) && this.sessions.remove(entry.getKey(), entry.getValue())) {
+                invalidate(entry.getValue().getKey());
+            }
         }
     }
 
@@ -128,21 +186,20 @@ public class ClientHttpSessions
      */
     public void logout(HttpSession session)
     {
-        this.lock.writeLock().lock();
+        // Forget the session (before invalidating it, since its attributes are not accessible anymore after that)
+        onSessionDestroyed(session);
 
+        invalidate(session);
+    }
+
+    private void invalidate(HttpSession session)
+    {
         try {
-            try {
-                // Destroy the whole session, if any, so that any private data stored in the session won't be accessible
-                // by the next user on the same computer
-                session.invalidate();
-            } catch (IllegalStateException e) {
-                // The session is already invalidated, nothing to do
-            }
-
-            // Forget the session
-            this.sessions.remove(session);
-        } finally {
-            this.lock.writeLock().unlock();
+            // Destroy the whole session, if any, so that any private data stored in the session won't be accessible
+            // by the next user on the same computer
+            session.invalidate();
+        } catch (IllegalStateException e) {
+            // The session is already invalidated, nothing to do
         }
     }
 }

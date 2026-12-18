@@ -49,8 +49,10 @@ import javax.script.ScriptContext;
 import javax.servlet.http.HttpSession;
 
 import com.nimbusds.oauth2.sdk.AccessTokenResponse;
+import com.nimbusds.oauth2.sdk.ErrorObject;
 import com.nimbusds.oauth2.sdk.RefreshTokenGrant;
 import com.nimbusds.oauth2.sdk.Scope;
+import com.nimbusds.oauth2.sdk.TokenErrorResponse;
 import com.nimbusds.oauth2.sdk.TokenRequest;
 import com.nimbusds.oauth2.sdk.TokenResponse;
 import com.nimbusds.oauth2.sdk.auth.ClientAuthentication;
@@ -89,6 +91,7 @@ import org.xwiki.model.reference.SpaceReference;
 import org.xwiki.observation.ObservationManager;
 import org.xwiki.query.QueryException;
 import org.xwiki.script.ScriptContextManager;
+import org.xwiki.security.authorization.AuthorizationManager;
 import org.xwiki.user.SuperAdminUserReference;
 
 import com.nimbusds.common.contenttype.ContentType;
@@ -212,6 +215,8 @@ public class OIDCUserManager
                 if (httpSession != null) {
                     logger.debug("Failed to update user info while refreshing the token, invalidating the session", e);
                     this.sessions.logout(httpSession);
+                } else {
+                    logger.debug("Failed to update user info while refreshing the token", e);
                 }
             } catch (Exception e) {
                 logger.error("Failed to update user informations", e);
@@ -285,16 +290,56 @@ public class OIDCUserManager
             // (see https://datatracker.ietf.org/doc/html/rfc6749#section-6)
             if (tokens.getRefreshToken() != null) {
                 refreshToken = tokens.getRefreshToken();
+                OIDCTokenRequestHelper.logRefreshTokenExpiration(successResponse, this.logger);
+            } else {
+                this.logger.debug("The provider did not send a new refresh token, the current one is kept");
             }
             this.configuration.setAccessToken(accessToken, refreshToken);
             logger.debug("Successfully refresh the access token");
 
             updateIdToken(httpResponse);
         } else {
-            logger.debug("Failed to refresh the access token, got status [{}]: [{}]", httpResponse.getStatusCode(),
-                httpResponse.getStatusMessage());
-            throw new InvalidAccessTokenException();
+            throw new InvalidAccessTokenException(
+                "Failed to refresh the access token: " + getTokenErrorReason(httpResponse));
         }
+    }
+
+    /**
+     * Describe why the token endpoint rejected a request, from the OAuth2 error it sent (see
+     * <a href="https://datatracker.ietf.org/doc/html/rfc6749#section-5.2">RFC 6749 section 5.2</a>), for example
+     * {@code [invalid_grant] Token is not active (HTTP status [400 Bad Request])} for an expired refresh token.
+     */
+    private String getTokenErrorReason(HTTPResponse httpResponse)
+    {
+        StringBuilder reason = new StringBuilder();
+
+        ErrorObject error;
+        try {
+            error = TokenErrorResponse.parse(httpResponse).getErrorObject();
+        } catch (com.nimbusds.oauth2.sdk.ParseException e) {
+            error = null;
+        }
+        if (error != null && error.getCode() != null) {
+            reason.append('[').append(error.getCode()).append(']');
+            if (error.getDescription() != null) {
+                reason.append(' ').append(error.getDescription());
+            }
+            if (error.getURI() != null) {
+                reason.append(" (").append(error.getURI()).append(')');
+            }
+        } else {
+            // Not a standard OAuth2 error response, the body is the only available indication
+            String body = StringUtils.abbreviate(StringUtils.normalizeSpace(httpResponse.getBody()), 500);
+            reason.append(StringUtils.defaultIfBlank(body, "no error indicated by the provider"));
+        }
+
+        reason.append(" (HTTP status [").append(httpResponse.getStatusCode());
+        if (StringUtils.isNotBlank(httpResponse.getStatusMessage())) {
+            reason.append(' ').append(httpResponse.getStatusMessage());
+        }
+        reason.append("])");
+
+        return reason.toString();
     }
 
     /**
@@ -349,8 +394,9 @@ public class OIDCUserManager
             new UserInfoRequest(userInfoEndpoint.getURI(), this.configuration.getUserInfoEndPointMethod(), accessToken);
         HTTPRequest userinfoHTTP = userinfoRequest.toHTTPRequest();
         userInfoEndpoint.prepare(userinfoHTTP);
-        this.logger.debug("OIDC user info request ({}:{},{})", userinfoHTTP.getMethod(), userinfoHTTP.getURL(),
-            userinfoHTTP.getHeaderMap());
+        // Don't log the values of the headers, they contain the access token
+        this.logger.debug("OIDC user info request ({}:{}, headers {})", userinfoHTTP.getMethod(),
+            userinfoHTTP.getURL(), userinfoHTTP.getHeaderMap().keySet());
         HTTPResponse httpResponse = userinfoHTTP.send();
         this.logger.debug("OIDC user info response ({})", httpResponse.getBody());
         UserInfoResponse userinfoResponse = UserInfoResponse.parse(httpResponse);
@@ -426,7 +472,7 @@ public class OIDCUserManager
                     this.logger.debug("User is not allowed");
 
                     // Allowed groups have priority over forbidden groups
-                    throw new OIDCProviderException(
+                    throw new OIDCUserNotAllowedException(
                         "The user is not allowed to authenticate because it's not a member of the following groups: "
                             + allowedGroups);
                 }
@@ -444,7 +490,7 @@ public class OIDCUserManager
                 if (CollectionUtils.containsAny(providerGroups, forbiddenGroups)) {
                     this.logger.debug("User is not allowed");
 
-                    throw new OIDCProviderException(
+                    throw new OIDCUserNotAllowedException(
                         "The user is not allowed to authenticate because it's a member of one of the following groups: "
                             + forbiddenGroups);
                 }
@@ -496,8 +542,24 @@ public class OIDCUserManager
     public SimplePrincipal updateUser(UserInfo userInfo)
         throws XWikiException, QueryException, OIDCProviderException, MalformedURLException
     {
-        IDTokenClaimsSet idToken = this.configuration.getIdToken();
+        return updateUser(this.configuration.getIdToken(), userInfo);
+    }
 
+    /**
+     * Create or update the XWiki user from the passed claims, without reading the ID token from the session.
+     *
+     * @param idToken the claims identifying the user (issuer and subject), and possibly containing the groups
+     * @param userInfo the claims describing the user
+     * @return the XWiki user
+     * @throws XWikiException when failing to create or update the user
+     * @throws QueryException when failing to search for the user
+     * @throws OIDCProviderException when the user is not allowed to authenticate
+     * @throws MalformedURLException when failing to get the user avatar
+     * @since 2.32.0
+     */
+    public SimplePrincipal updateUser(IDTokenClaimsSet idToken, UserInfo userInfo)
+        throws XWikiException, QueryException, OIDCProviderException, MalformedURLException
+    {
         // Get provider groups
         List<String> providerGroups = getProviderGroups(idToken, userInfo);
 
@@ -516,7 +578,7 @@ public class OIDCUserManager
         XWikiDocument modifiableDocument;
         if (userDocument == null) {
             if (!this.configuration.isCreateUser()) {
-                throw new OIDCProviderException(
+                throw new OIDCUserNotAllowedException(
                     "The user is not allowed to authenticate because it does not have an existing account"
                         + " and automatic user creation is disabled");
             }
@@ -1007,10 +1069,11 @@ public class OIDCUserManager
                 + this.configuration.getXWikiUserNameFormater() + "] is empty");
         }
 
-        // Find not already existing document
+        // Find not already existing document, which would not be interpreted as the superadmin user
         DocumentReference reference = new DocumentReference(documentName, spaceReference);
         XWikiDocument document = xcontext.getWiki().getDocument(reference, xcontext);
-        for (int index = 0; !document.isNew(); ++index) {
+        for (int index = 0; !document.isNew()
+            || StringUtils.equalsIgnoreCase(reference.getName(), AuthorizationManager.SUPERADMIN_USER); ++index) {
             reference = new DocumentReference(documentName + '-' + index, spaceReference);
 
             document = xcontext.getWiki().getDocument(reference, xcontext);

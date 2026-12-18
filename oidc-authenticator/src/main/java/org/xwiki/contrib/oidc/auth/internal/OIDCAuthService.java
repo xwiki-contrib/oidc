@@ -36,6 +36,7 @@ import javax.inject.Inject;
 import javax.inject.Named;
 import javax.inject.Singleton;
 import javax.script.ScriptContext;
+import javax.servlet.http.HttpServletResponse;
 
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.exception.ExceptionUtils;
@@ -86,6 +87,14 @@ public class OIDCAuthService extends XWikiAuthServiceImpl implements XWikiAuthSe
 
     private static final String OIDC_SRID = "oidc.srid";
 
+    private static final String WWW_AUTHENTICATE = "WWW-Authenticate";
+
+    /**
+     * The challenge sent when the access token of the request is rejected (RFC 6750, section 3). The reason is not
+     * described, so that the sender of the token does not learn how it failed.
+     */
+    private static final String INVALID_TOKEN_CHALLENGE = "Bearer error=\"invalid_token\"";
+
     private static final Set<String> LOGIN_ACTIONS_EXCLUSIVE = new HashSet<>(Arrays.asList("login", "loginsubmit"));
 
     /**
@@ -110,6 +119,9 @@ public class OIDCAuthService extends XWikiAuthServiceImpl implements XWikiAuthSe
 
     @Inject
     private OIDCSilentReauthentication silentReauthentication;
+
+    @Inject
+    private OIDCExternalTokenAuthenticator externalTokenAuthenticator;
 
     private final Map<XWikiAuthenticator, OIDCAuthenticator> oidcAuthenticators = new ConcurrentHashMap<>();
 
@@ -142,6 +154,30 @@ public class OIDCAuthService extends XWikiAuthServiceImpl implements XWikiAuthSe
     @Override
     public XWikiUser checkAuth(XWikiContext context) throws XWikiException
     {
+        // Authenticate the user from the access token set in an HTTP header by an authenticating gateway, if enabled.
+        // When there is a token, it alone decides who the user of the request is (guest if the token is rejected),
+        // whatever the session contains. The authentication is stateless, so this applies to logout requests too:
+        // there is nothing of the token to end, the access ends when the gateway stops sending a token.
+        if (this.configuration.isExternalTokenEnabled()) {
+            String token = this.externalTokenAuthenticator.getToken(context.getRequest());
+            if (token != null) {
+                LOGGER.debug("Authenticating the user from the token set in an HTTP header");
+
+                try {
+                    return this.externalTokenAuthenticator.authenticate(token, context);
+                } catch (OIDCExternalTokenRejectedException e) {
+                    // Tell the client to get a new token (RFC 6750, section 3), and continue as guest, as for invalid
+                    // basic authentication credentials
+                    if (context.getResponse() != null) {
+                        context.getResponse().setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+                        context.getResponse().setHeader(WWW_AUTHENTICATE, INVALID_TOKEN_CHALLENGE);
+                    }
+
+                    return null;
+                }
+            }
+        }
+
         LOGGER.debug("Checking if there is already a user in the session");
 
         // Check if there is already a user in the session, take care of logout, etc.
@@ -230,6 +266,15 @@ public class OIDCAuthService extends XWikiAuthServiceImpl implements XWikiAuthSe
     {
         // Check endpoints
         Endpoint endpoint = this.configuration.getAuthorizationOIDCEndpoint();
+
+        // The user can pick any provider when asked for it, so it's only done when explicitly enabled
+        if (endpoint == null && !this.configuration.isAskProviderEnabled()) {
+            LOGGER.warn("No OpenID Connect provider or authorization endpoint is configured, skipping the OpenID Connect"
+                + " authentication. Set [{}] to true to ask the user for the provider (only meant for tests).",
+                OIDCClientConfiguration.PROP_ASKPROVIDER);
+
+            return;
+        }
 
         // Save the request to not loose sent content
         String savedRequestId = handleSavedRequest(context);
@@ -340,9 +385,10 @@ public class OIDCAuthService extends XWikiAuthServiceImpl implements XWikiAuthSe
         this.configuration.setSuccessRedirectURI(URI.create(createSuccessRedirectURI(savedRequestId, context)));
 
         // Remember the provider when it's provided by the request (which is only allowed when it's not configured
-        // already). Unless the authorization endpoint is configured, in which case the provider is not needed and
-        // should not be provided by the user.
-        if (this.configuration.getProvider() == null && this.configuration.getAuthorizationOIDCEndpoint() == null) {
+        // already and asking the user for it is enabled). Unless the authorization endpoint is configured, in which
+        // case the provider is not needed and should not be provided by the user.
+        if (this.configuration.getProvider() == null && this.configuration.getAuthorizationOIDCEndpoint() == null
+            && this.configuration.isAskProviderEnabled()) {
             maybeStoreRequestParameterInSession(request, OIDCClientConfiguration.PROP_PROVIDER);
         }
 
