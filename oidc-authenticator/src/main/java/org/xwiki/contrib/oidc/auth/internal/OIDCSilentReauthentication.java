@@ -47,7 +47,7 @@ import com.xpn.xwiki.web.Utils;
  * that a silent authentication is worth attempting.
  *
  * @version $Id$
- * @since 2.31.0
+ * @since 2.33.0
  */
 @Component(roles = OIDCSilentReauthentication.class)
 @Singleton

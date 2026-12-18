@@ -322,14 +322,14 @@ public class OIDCClientConfiguration extends OIDCConfiguration
      * Whether to silently restart the authentication (without any user interaction) of a user coming back after the
      * HTTP session expired.
      *
-     * @since 2.31.0
+     * @since 2.33.0
      */
     public static final String PROP_SILENT_REAUTHENTICATION = "oidc.silentReauthentication";
 
     /**
      * How long after the last authentication a silent re-authentication is still attempted, in seconds.
      *
-     * @since 2.31.0
+     * @since 2.33.0
      */
     public static final String PROP_SILENT_REAUTHENTICATION_COOKIE_MAXAGE = "oidc.silentReauthentication.cookieMaxAge";
 
@@ -440,7 +440,7 @@ public class OIDCClientConfiguration extends OIDCConfiguration
      * The OIDC session attribute indicating that the authorization was started without any interaction with the user
      * (the provider was asked to answer right away, with {@code prompt=none}).
      *
-     * @since 2.31.0
+     * @since 2.33.0
      */
     public static final String PROP_SESSION_SILENT = "oidc.silent";
 
@@ -1441,7 +1441,7 @@ public class OIDCClientConfiguration extends OIDCConfiguration
 
     /**
      * @return true if the current authorization was started without any interaction with the user
-     * @since 2.31.0
+     * @since 2.33.0
      */
     public boolean isSessionSilent()
     {
@@ -1450,7 +1450,7 @@ public class OIDCClientConfiguration extends OIDCConfiguration
 
     /**
      * @param silent true if the current authorization is started without any interaction with the user
-     * @since 2.31.0
+     * @since 2.33.0
      */
     public void setSessionSilent(boolean silent)
     {
@@ -1544,7 +1544,7 @@ public class OIDCClientConfiguration extends OIDCConfiguration
     /**
      * @return true if the authentication of a user coming back after the HTTP session expired should be silently
      *     restarted
-     * @since 2.31.0
+     * @since 2.33.0
      */
     public boolean isSilentReauthenticationEnabled()
     {
@@ -1553,7 +1553,7 @@ public class OIDCClientConfiguration extends OIDCConfiguration
 
     /**
      * @return how long after the last authentication a silent re-authentication is still attempted, in seconds
-     * @since 2.31.0
+     * @since 2.33.0
      */
     public int getSilentReauthenticationCookieMaxAge()
     {
