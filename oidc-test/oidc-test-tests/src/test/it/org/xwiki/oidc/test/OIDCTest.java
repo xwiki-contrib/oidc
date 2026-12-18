@@ -26,6 +26,7 @@ import java.util.Arrays;
 import org.junit.BeforeClass;
 import org.junit.Test;
 import org.openqa.selenium.By;
+import org.xwiki.contrib.oidc.auth.internal.OIDCSilentReauthentication;
 import org.xwiki.contrib.oidc.auth.internal.endpoint.CallbackOIDCEndpoint;
 import org.xwiki.contrib.oidc.provider.internal.store.BaseObjectOIDCClient;
 import org.xwiki.contrib.oidc.provider.internal.store.OIDCProviderClientsInitializer;
@@ -44,6 +45,7 @@ import org.xwiki.test.ui.po.ViewPage;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.assertNull;
 
 /**
@@ -62,6 +64,8 @@ public class OIDCTest extends AbstractTest
 
     private static final LocalDocumentReference CLIENT_USER_REFERENCE =
         new LocalDocumentReference("XWiki", "127001-provideruser");
+
+    private static final String OIDC_PROVIDER = "oidc.provider";
 
     @BeforeClass
     public static void init() throws Exception
@@ -115,6 +119,7 @@ public class OIDCTest extends AbstractTest
         // Reset client authentication configuration
         getUtil().setPropertyInXWikiPreferences("oidc.clientid", "String", "");
         getUtil().setPropertyInXWikiPreferences("oidc.secret", "String", "");
+        getUtil().setPropertyInXWikiPreferences(OIDC_PROVIDER, "String", "");
         getUtil().setPropertyInXWikiPreferences("oidc.createUser", "String", "true");
         getUtil().setPropertyInXWikiPreferences("oidc.userinfoclaims", "String", "");
         getUtil().setPropertyInXWikiPreferences("oidc.groups.allowed", "String", "");
@@ -182,6 +187,11 @@ public class OIDCTest extends AbstractTest
        return gotoHome();
     }
 
+    private boolean hasSilentReauthenticationCookie()
+    {
+        return getUtil().getDriver().manage().getCookieNamed(OIDCSilentReauthentication.COOKIE_NAME) != null;
+    }
+
     private String getCurrentUserReference()
     {
         return getUtil().getDriver().findElementWithoutWaiting(By.tagName("html"))
@@ -235,6 +245,9 @@ public class OIDCTest extends AbstractTest
         // Make sure the we are authenticated and we get the expected id on client side
         assertEquals("xwiki:XWiki.127001-provideruser", getCurrentUserReference());
 
+        // The client remembers that the browser was authenticated through OpenID Connect
+        assertTrue(hasSilentReauthenticationCookie());
+
         // Log out on the client
         switchExecutor(0);
         logout();
@@ -244,6 +257,9 @@ public class OIDCTest extends AbstractTest
 
         // Make sure we are logged out of the client
         assertNull(getCurrentUserReference());
+
+        // The user must not be silently authenticated again
+        assertFalse(hasSilentReauthenticationCookie());
 
         // Make sure we are logged out of the provider too
         gotoHome(1);
@@ -399,6 +415,51 @@ public class OIDCTest extends AbstractTest
         // Restore the standard authenticator
         loginClient();
         getUtil().setPropertyInXWikiPreferences("oidc.tryLocal", "String", "true");
+        logout();
+
+        /////////////////////////////////////////////////////////////
+        // Silent re-authentication
+
+        // A provider chosen by the user on the provider page is only kept in the session, so the client can only
+        // re-authenticate the user without interaction with a provider set in its configuration
+        gotoHome(0);
+        getUtil().loginAsSuperAdmin();
+        getUtil().setPropertyInXWikiPreferences(OIDC_PROVIDER, "String", getURL(1, "/oidc"));
+        logout();
+
+        // Login on the client, which goes straight to the provider login page
+        gotToLogin(0);
+        loginPage = new LoginPage();
+        loginPage.loginAs("provideruser", "providerpassword");
+        // No consent is needed, it was given to this client already
+
+        // It gets redirected back to the client authenticated with the remote user
+        assertEquals(getHomeURL(0), getUtil().getDriver().getCurrentUrl());
+        assertEquals("xwiki:XWiki.127001-provideruser", getCurrentUserReference());
+        getUtil().recacheSecretToken();
+
+        // The client remembers that the browser was authenticated through OpenID Connect
+        assertTrue(hasSilentReauthenticationCookie());
+
+        // Simulate an expired session on the client
+        getUtil().getDriver().manage().deleteCookieNamed("JSESSIONID");
+
+        // Coming back on a public page silently authenticates the user again, since the provider session is still
+        // alive
+        gotoHome(0);
+        assertEquals(getHomeURL(0), getUtil().getDriver().getCurrentUrl());
+        assertEquals("xwiki:XWiki.127001-provideruser", getCurrentUserReference());
+
+        // Log out on the client
+        logout();
+
+        // Make sure we are logged out of the client, and that the user will not be silently authenticated again
+        assertNull(getCurrentUserReference());
+        assertFalse(hasSilentReauthenticationCookie());
+
+        // Restore the provider choice
+        getUtil().loginAsSuperAdmin();
+        getUtil().setPropertyInXWikiPreferences(OIDC_PROVIDER, "String", "");
         logout();
 
         /////////////////////////////////////////////////////////////

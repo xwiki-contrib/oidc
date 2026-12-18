@@ -27,6 +27,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.locks.Lock;
 
@@ -35,6 +36,7 @@ import javax.inject.Named;
 import javax.inject.Singleton;
 import javax.servlet.http.HttpSession;
 
+import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.securityfilter.filter.SecurityRequestWrapper;
 import org.securityfilter.realm.SimplePrincipal;
 import org.slf4j.Logger;
@@ -45,6 +47,7 @@ import org.xwiki.contrib.oidc.auth.internal.Endpoint;
 import org.xwiki.contrib.oidc.auth.internal.InvalidAccessTokenException;
 import org.xwiki.contrib.oidc.auth.internal.OIDCClientConfiguration;
 import org.xwiki.contrib.oidc.auth.internal.OIDCIdTokenValidator;
+import org.xwiki.contrib.oidc.auth.internal.OIDCSilentReauthentication;
 import org.xwiki.contrib.oidc.auth.internal.OIDCTokenRequestHelper;
 import org.xwiki.contrib.oidc.auth.internal.OIDCUserManager;
 import org.xwiki.contrib.oidc.auth.internal.OIDCUserNotAllowedException;
@@ -113,6 +116,13 @@ public class CallbackOIDCEndpoint implements OIDCEndpoint
      */
     public static final String NOTALLOWED_TEMPLATE = "oidc/client/notallowed.vm";
 
+    /**
+     * The errors sent back by the provider when it cannot authenticate the user without interaction.
+     */
+    private static final Set<String> SILENT_AUTHENTICATION_ERRORS =
+        Set.of(OIDCError.LOGIN_REQUIRED.getCode(), OIDCError.INTERACTION_REQUIRED.getCode(),
+            OIDCError.CONSENT_REQUIRED.getCode(), OIDCError.ACCOUNT_SELECTION_REQUIRED.getCode());
+
     @Inject
     private Container container;
 
@@ -137,6 +147,9 @@ public class CallbackOIDCEndpoint implements OIDCEndpoint
 
     @Inject
     private ClientHttpSessions sessions;
+
+    @Inject
+    private OIDCSilentReauthentication silentReauthentication;
 
     @Inject
     private Logger logger;
@@ -202,7 +215,57 @@ public class CallbackOIDCEndpoint implements OIDCEndpoint
             this.configuration.restorePendingAuthorization(authorization);
         }
 
+        // Only an authentication can be silent
+        if (this.configuration.isSessionSilent()) {
+            return handleSilentAuthentication(httpRequest, authorizationResponse);
+        }
+
         return handleAuthorization(httpRequest, authorizationResponse);
+    }
+
+    /**
+     * The user did not ask for a silent authentication and does not expect to see anything of it: whatever happens,
+     * the user goes back to the initial request, unauthenticated if the authentication failed.
+     */
+    private Response handleSilentAuthentication(HTTPRequest httpRequest, AuthorizationResponse authorizationResponse)
+    {
+        URI initialRequest = this.configuration.getSuccessRedirectURI();
+
+        String failure;
+        try {
+            Response response = handleAuthorization(httpRequest, authorizationResponse);
+            if (response.indicatesSuccess()) {
+                // The flag only describes the authorization in progress: a later callback which matches no pending
+                // authorization must not be taken for a silent one
+                this.configuration.setSessionSilent(false);
+
+                return response;
+            }
+
+            failure = response.toHTTPResponse().getBody();
+        } catch (Exception e) {
+            failure = ExceptionUtils.getRootCauseMessage(e);
+        }
+
+        // The provider accepted to authenticate the user, so a failure after that usually indicates a configuration
+        // problem
+        this.logger.warn("Failed to silently re-authenticate the user, who stays unauthenticated: {}", failure);
+
+        return silentAuthenticationFailed(initialRequest);
+    }
+
+    private Response silentAuthenticationFailed(URI initialRequest)
+    {
+        if (!isAuthenticated()) {
+            // Don't attempt any other silent authentication until the user logs in again
+            this.silentReauthentication.forget();
+
+            // Don't keep anything from the failed authentication (an access token in the session would be taken for a
+            // logout by the next request)
+            this.configuration.resetOIDCSession();
+        }
+
+        return new RedirectResponse(initialRequest);
     }
 
     private Response handleAuthorization(HTTPRequest httpRequest, AuthorizationResponse authorizationResponse)
@@ -334,15 +397,30 @@ public class CallbackOIDCEndpoint implements OIDCEndpoint
         return null;
     }
 
-    private Response handleError(AuthorizationErrorResponse errorResponse) throws URISyntaxException
+    private Response handleError(AuthorizationErrorResponse errorResponse)
     {
-        // If impossible to authenticate without prompt, just ignore and redirect
-        if (OIDCError.INTERACTION_REQUIRED.getCode().equals(errorResponse.getErrorObject().getCode())
-            || OIDCError.LOGIN_REQUIRED.getCode().equals(errorResponse.getErrorObject().getCode())) {
-            this.logger.debug("Impossible to authenticate, redirect to ([{}])", errorResponse.getState().getValue());
+        String errorCode = errorResponse.getErrorObject().getCode();
 
-            // Redirect to original request
-            return new RedirectResponse(new URI(errorResponse.getState().getValue()));
+        if (this.configuration.isSessionSilent()) {
+            if (SILENT_AUTHENTICATION_ERRORS.contains(errorCode)) {
+                // The provider cannot authenticate the user without interaction
+                this.logger.debug("Impossible to authenticate without interaction, redirect to [{}]",
+                    this.configuration.getSuccessRedirectURI());
+            } else {
+                this.logger.warn("The provider refused to silently re-authenticate the user ([{}] : {})", errorCode,
+                    errorResponse.getErrorObject().getDescription());
+            }
+
+            return silentAuthenticationFailed(this.configuration.getSuccessRedirectURI());
+        }
+
+        // If impossible to authenticate without prompt, just ignore and redirect to the initial request
+        if (OIDCError.INTERACTION_REQUIRED.getCode().equals(errorCode)
+            || OIDCError.LOGIN_REQUIRED.getCode().equals(errorCode)) {
+            this.logger.debug("Impossible to authenticate, redirect to [{}]",
+                this.configuration.getSuccessRedirectURI());
+
+            return new RedirectResponse(this.configuration.getSuccessRedirectURI());
         }
 
         // Unknown error
@@ -380,9 +458,9 @@ public class CallbackOIDCEndpoint implements OIDCEndpoint
         // Remember the session of that OIDC user (to be able to do back channel logout)
         this.sessions.onLogin(session, idToken.getSubject());
 
-        // TODO: put enough information in the cookie to automatically authenticate when coming back after the
-        // session
-        // is lost
+        // Remember the authentication beyond the session, to be able to silently restart it when the user comes back
+        // after the session expired
+        this.silentReauthentication.onLogin();
 
         this.logger.debug("OIDC callback: principal=[{}]", principal);
     }

@@ -19,6 +19,9 @@
  */
 package org.xwiki.contrib.oidc.auth.internal;
 
+import java.net.URI;
+import java.util.concurrent.locks.ReentrantLock;
+
 import javax.inject.Provider;
 import javax.script.SimpleScriptContext;
 import javax.servlet.http.HttpServletRequest;
@@ -27,10 +30,13 @@ import javax.servlet.http.HttpServletResponse;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
+import org.mockito.ArgumentCaptor;
 import org.securityfilter.authenticator.persistent.PersistentLoginManagerInterface;
 import org.securityfilter.filter.SecurityRequestWrapper;
 import org.securityfilter.filter.URLPatternMatcher;
 import org.xwiki.component.util.DefaultParameterizedType;
+import org.xwiki.container.servlet.filters.SavedRequestManager;
+import org.xwiki.contrib.oidc.auth.internal.endpoint.CallbackOIDCEndpoint;
 import org.xwiki.contrib.oidc.provider.internal.OIDCManager;
 import org.xwiki.properties.ConverterManager;
 import org.xwiki.script.ScriptContextManager;
@@ -40,6 +46,10 @@ import org.xwiki.test.junit5.LogCaptureExtension;
 import org.xwiki.test.junit5.mockito.InjectMockComponents;
 import org.xwiki.test.junit5.mockito.MockComponent;
 
+import com.nimbusds.oauth2.sdk.ResponseType;
+import com.nimbusds.oauth2.sdk.Scope;
+import com.nimbusds.oauth2.sdk.id.ClientID;
+import com.nimbusds.oauth2.sdk.token.BearerAccessToken;
 import com.xpn.xwiki.XWikiContext;
 import com.xpn.xwiki.test.MockitoOldcore;
 import com.xpn.xwiki.test.junit5.mockito.InjectMockitoOldcore;
@@ -61,6 +71,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atMost;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -76,6 +88,8 @@ import static org.mockito.Mockito.when;
 @ReferenceComponentList
 class OIDCAuthServiceTest
 {
+    private static final String CLIENT_ID = "myclientid";
+
     @MockComponent
     private OIDCManager manager;
 
@@ -90,6 +104,9 @@ class OIDCAuthServiceTest
 
     @MockComponent
     private ScriptContextManager scriptContextManager;
+
+    @MockComponent
+    private OIDCSilentReauthentication silentReauthentication;
 
     @MockComponent
     private OIDCExternalTokenAuthenticator externalTokenAuthenticator;
@@ -173,6 +190,85 @@ class OIDCAuthServiceTest
         SecurityRequestWrapper logoutRequest = request("/bin/logout/XWiki/XWikiLogout");
         assertTrue(authenticator.processLogout(logoutRequest, response, new URLPatternMatcher()));
         verify(this.persistentLoginManager).forgetLogin(logoutRequest, response);
+    }
+
+    /**
+     * Simulate a request without any user in the session, for the passed action, and return the URL the user is
+     * redirected to, if any.
+     */
+    private String checkAuth(String action) throws Exception
+    {
+        XWikiRequest request = mock(XWikiRequest.class);
+        // No standard authentication, so that the OpenID Connect one is tried
+        when(request.getHttpServletRequest()).thenReturn(null);
+        when(request.getParameter(SavedRequestManager.getSavedRequestIdentifier())).thenReturn("mysrid");
+        when(request.getScheme()).thenReturn("http");
+        when(request.getServerName()).thenReturn("xwiki");
+        when(request.getServerPort()).thenReturn(80);
+        when(request.getRequestURL()).thenReturn(new StringBuffer("http://xwiki/xwiki/bin/view/Main/WebHome"));
+        when(request.getRequestURI()).thenReturn("/xwiki/bin/view/Main/WebHome");
+        XWikiContext xcontext = this.oldcore.getXWikiContext();
+        xcontext.setRequest(request);
+        xcontext.setAction(action);
+
+        when(this.configuration.getSessionLock()).thenReturn(new ReentrantLock());
+        when(this.configuration.getAuthorizationOIDCEndpoint())
+            .thenReturn(new Endpoint(URI.create("http://provider/authorize"), null));
+        when(this.configuration.getResponseType()).thenReturn(ResponseType.CODE);
+        when(this.configuration.getScope()).thenReturn(new Scope("openid"));
+        when(this.configuration.getClientID()).thenReturn(new ClientID(CLIENT_ID));
+        when(this.manager.createEndPointURI(CallbackOIDCEndpoint.HINT))
+            .thenReturn(URI.create("http://xwiki/xwiki/oidc/authenticator/callback"));
+
+        assertNull(this.authService.checkAuth(xcontext));
+
+        ArgumentCaptor<String> redirect = ArgumentCaptor.forClass(String.class);
+        verify(this.manager, atMost(1)).redirect(redirect.capture(), eq(true));
+
+        return redirect.getAllValues().isEmpty() ? null : redirect.getValue();
+    }
+
+    @Test
+    void checkAuthStartsSilentAuthentication() throws Exception
+    {
+        when(this.silentReauthentication.startAttempt()).thenReturn(true);
+
+        String redirect = checkAuth("view");
+
+        assertTrue(redirect.startsWith("http://provider/authorize?"), redirect);
+        assertTrue(redirect.contains("prompt=none"), redirect);
+        assertTrue(redirect.contains("client_id=" + CLIENT_ID), redirect);
+        verify(this.configuration).setSessionSilent(true);
+    }
+
+    @Test
+    void checkAuthWithoutSilentAuthentication() throws Exception
+    {
+        when(this.silentReauthentication.startAttempt()).thenReturn(false);
+
+        assertNull(checkAuth("view"));
+    }
+
+    @Test
+    void checkAuthJustAfterLogout() throws Exception
+    {
+        when(this.configuration.getAccessToken()).thenReturn(new BearerAccessToken());
+        when(this.silentReauthentication.startAttempt()).thenReturn(true);
+
+        assertNull(checkAuth("view"));
+
+        verify(this.users).logout();
+        verify(this.silentReauthentication, never()).startAttempt();
+    }
+
+    @Test
+    void checkAuthWithLoginAction() throws Exception
+    {
+        String redirect = checkAuth("login");
+
+        assertTrue(redirect.startsWith("http://provider/authorize?"), redirect);
+        assertFalse(redirect.contains("prompt="), redirect);
+        verify(this.silentReauthentication, never()).startAttempt();
     }
 
     @Test

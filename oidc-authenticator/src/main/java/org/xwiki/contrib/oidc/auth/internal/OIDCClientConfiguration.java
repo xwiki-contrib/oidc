@@ -319,6 +319,21 @@ public class OIDCClientConfiguration extends OIDCConfiguration
     public static final String PROP_TRYLOCAL = "oidc.tryLocal";
 
     /**
+     * Whether to silently restart the authentication (without any user interaction) of a user coming back after the
+     * HTTP session expired.
+     *
+     * @since 2.33.0
+     */
+    public static final String PROP_SILENT_REAUTHENTICATION = "oidc.silentReauthentication";
+
+    /**
+     * How long after the last authentication a silent re-authentication is still attempted, in seconds.
+     *
+     * @since 2.33.0
+     */
+    public static final String PROP_SILENT_REAUTHENTICATION_COOKIE_MAXAGE = "oidc.silentReauthentication.cookieMaxAge";
+
+    /**
      * @since 1.13
      */
     public static final String PROP_ENDPOINT_TOKEN_AUTH_METHOD =
@@ -420,6 +435,14 @@ public class OIDCClientConfiguration extends OIDCConfiguration
     public static final String PROP_INITIAL_REQUEST = "xwiki.initialRequest";
 
     public static final String PROP_STATE = "oidc.state";
+
+    /**
+     * The OIDC session attribute indicating that the authorization was started without any interaction with the user
+     * (the provider was asked to answer right away, with {@code prompt=none}).
+     *
+     * @since 2.33.0
+     */
+    public static final String PROP_SESSION_SILENT = "oidc.silent";
 
     /**
      * @since 2.8.7
@@ -1417,6 +1440,24 @@ public class OIDCClientConfiguration extends OIDCConfiguration
     }
 
     /**
+     * @return true if the current authorization was started without any interaction with the user
+     * @since 2.33.0
+     */
+    public boolean isSessionSilent()
+    {
+        return Boolean.TRUE.equals(getSessionAttribute(PROP_SESSION_SILENT));
+    }
+
+    /**
+     * @param silent true if the current authorization is started without any interaction with the user
+     * @since 2.33.0
+     */
+    public void setSessionSilent(boolean silent)
+    {
+        setSessionAttribute(PROP_SESSION_SILENT, silent ? Boolean.TRUE : null);
+    }
+
+    /**
      * PKCE support
      *
      * @since 2.20.0
@@ -1498,6 +1539,26 @@ public class OIDCClientConfiguration extends OIDCConfiguration
     public boolean isTryLocalEnabled()
     {
         return getProperty(PROP_TRYLOCAL, true);
+    }
+
+    /**
+     * @return true if the authentication of a user coming back after the HTTP session expired should be silently
+     *     restarted
+     * @since 2.33.0
+     */
+    public boolean isSilentReauthenticationEnabled()
+    {
+        return getProperty(PROP_SILENT_REAUTHENTICATION, true);
+    }
+
+    /**
+     * @return how long after the last authentication a silent re-authentication is still attempted, in seconds
+     * @since 2.33.0
+     */
+    public int getSilentReauthenticationCookieMaxAge()
+    {
+        // 30 days
+        return getProperty(PROP_SILENT_REAUTHENTICATION_COOKIE_MAXAGE, 2592000);
     }
 
     /**
