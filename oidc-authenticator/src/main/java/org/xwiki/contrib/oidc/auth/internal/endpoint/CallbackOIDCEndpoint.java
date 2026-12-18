@@ -227,6 +227,10 @@ public class CallbackOIDCEndpoint implements OIDCEndpoint
         try {
             Response response = handleAuthorization(httpRequest, authorizationResponse);
             if (response.indicatesSuccess()) {
+                // The flag only describes the authorization in progress: a later callback which matches no pending
+                // authorization must not be taken for a silent one
+                this.configuration.setSessionSilent(false);
+
                 return response;
             }
 

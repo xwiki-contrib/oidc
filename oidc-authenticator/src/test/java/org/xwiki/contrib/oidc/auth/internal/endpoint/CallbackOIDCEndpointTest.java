@@ -709,6 +709,24 @@ class CallbackOIDCEndpointTest
         verify(this.httpSession).setAttribute(eq(SecurityRequestWrapper.PRINCIPAL_SESSION_KEY), any());
         verify(this.silentReauthentication).onLogin();
         verify(this.silentReauthentication, never()).forget();
+        assertFalse(this.configuration.isSessionSilent());
+    }
+
+    /**
+     * A callback which matches no pending authorization after a successful silent authentication is not taken for a
+     * silent one: it gets the error page instead of a redirect to the success URI of the old authentication.
+     */
+    @Test
+    void callbackWithUnknownStateAfterSilentAuthentication() throws Exception
+    {
+        startSilentAuthorization();
+        callbackWithIDToken(signedIDToken(claims().build()));
+
+        HTTPResponse httpResponse = callback("code=mycode&state=unknownstate").toHTTPResponse();
+
+        assertEquals(HTTPResponse.SC_BAD_REQUEST, httpResponse.getStatusCode());
+        assertNull(httpResponse.getLocation());
+        verify(this.silentReauthentication, never()).forget();
     }
 
     /**
