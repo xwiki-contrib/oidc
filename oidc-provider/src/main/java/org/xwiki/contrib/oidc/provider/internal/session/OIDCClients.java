@@ -26,9 +26,11 @@ import java.util.concurrent.ConcurrentHashMap;
 import javax.inject.Singleton;
 
 import org.xwiki.component.annotation.Component;
+import org.xwiki.contrib.oidc.provider.internal.OIDCProviderException;
 
 import com.nimbusds.jwt.JWT;
 import com.nimbusds.oauth2.sdk.http.HTTPRequest;
+import com.nimbusds.oauth2.sdk.http.HTTPResponse;
 import com.nimbusds.oauth2.sdk.id.ClientID;
 import com.nimbusds.openid.connect.sdk.BackChannelLogoutRequest;
 import com.nimbusds.openid.connect.sdk.rp.OIDCClientInformation;
@@ -97,9 +99,10 @@ public class OIDCClients
     /**
      * @param clientID the id of the client
      * @param logoutToken the token provided by the client to logout the session
-     * @throws IOException when failing to execute the logout
+     * @throws IOException when failing to send the logout request to the client
+     * @throws OIDCProviderException when the client indicates that the logout failed
      */
-    public void logout(ClientID clientID, JWT logoutToken) throws IOException
+    public void logout(ClientID clientID, JWT logoutToken) throws IOException, OIDCProviderException
     {
         OIDCClientInformation clientInformation = this.clients.get(clientID);
 
@@ -107,8 +110,12 @@ public class OIDCClients
             BackChannelLogoutRequest logoutRequest = new BackChannelLogoutRequest(
                 clientInformation.getOIDCMetadata().getBackChannelLogoutURI(), logoutToken);
 
-            HTTPRequest tokenHTTP = logoutRequest.toHTTPRequest();
-            tokenHTTP.send();
+            HTTPRequest logoutHTTP = logoutRequest.toHTTPRequest();
+            HTTPResponse httpResponse = logoutHTTP.send();
+
+            if (!httpResponse.indicatesSuccess()) {
+                throw new OIDCProviderException("The client rejected the back-channel logout", httpResponse);
+            }
         }
     }
 }
