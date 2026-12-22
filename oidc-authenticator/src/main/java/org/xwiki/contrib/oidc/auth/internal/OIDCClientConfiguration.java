@@ -82,6 +82,7 @@ import org.xwiki.contrib.oidc.provider.internal.endpoint.LogoutOIDCEndpoint;
 import org.xwiki.contrib.oidc.provider.internal.endpoint.RegisterAddOIDCEndpoint;
 import org.xwiki.contrib.oidc.provider.internal.endpoint.TokenOIDCEndpoint;
 import org.xwiki.contrib.oidc.provider.internal.endpoint.UserInfoOIDCEndpoint;
+import org.xwiki.contrib.oidc.provider.internal.util.OIDCErrors;
 import org.xwiki.contrib.usercommon.formatter.UserFormatterFactory;
 import org.xwiki.instance.InstanceIdManager;
 import org.xwiki.model.reference.EntityReferenceSerializer;
@@ -1271,6 +1272,12 @@ public class OIDCClientConfiguration extends OIDCConfiguration
 
                 HTTPRequest httpRequest = createEndpoint(registrationEndpoint, null).prepare(request.toHTTPRequest());
                 HTTPResponse httpResponse = httpRequest.send();
+
+                if (!httpResponse.indicatesSuccess()) {
+                    throw new GeneralException(
+                        String.format("Failed to register the client on [%s]: %s", registrationEndpoint,
+                            OIDCErrors.describe(httpResponse)));
+                }
 
                 OIDCClientInformationResponse response = OIDCClientInformationResponse.parse(httpResponse);
 

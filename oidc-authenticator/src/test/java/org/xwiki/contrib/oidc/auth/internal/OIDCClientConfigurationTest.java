@@ -69,6 +69,7 @@ import org.xwiki.test.junit5.mockito.MockComponent;
 import org.xwiki.test.mockito.MockitoComponentManager;
 
 import com.github.tomakehurst.wiremock.WireMockServer;
+import com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder;
 import com.nimbusds.oauth2.sdk.GeneralException;
 import com.nimbusds.oauth2.sdk.ResponseType;
 import com.nimbusds.oauth2.sdk.http.HTTPRequest;
@@ -80,6 +81,7 @@ import com.nimbusds.openid.connect.sdk.claims.ClaimsSetRequest;
 import com.xpn.xwiki.test.reference.ReferenceComponentList;
 import com.xpn.xwiki.web.XWikiServletRequestStub;
 
+import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
@@ -1142,8 +1144,7 @@ class OIDCClientConfigurationTest
         assertEndPoints("custom");
     }
 
-    @Test
-    void getClientIDRegisteredThroughDiscoveryEndpoint() throws Exception
+    private void prepareClientRegistration(ResponseDefinitionBuilder response) throws Exception
     {
         startProvider();
 
@@ -1152,9 +1153,7 @@ class OIDCClientConfigurationTest
         metadata.put("registration_endpoint", this.providerURL + "/register");
         this.provider.stubFor(get(urlEqualTo(DISCOVERY_PATH)).willReturn(okJson(metadata.toString())));
 
-        JSONObject registration = new JSONObject();
-        registration.put("client_id", "registeredclientid");
-        this.provider.stubFor(post(urlEqualTo("/register")).willReturn(okJson(registration.toString())));
+        this.provider.stubFor(post(urlEqualTo("/register")).willReturn(response));
 
         this.sourceConfiguration.setProperty(OIDCClientConfiguration.PROP_ENDPOINT_DISCOVERY,
             this.providerURL + DISCOVERY_PATH);
@@ -1162,6 +1161,14 @@ class OIDCClientConfigurationTest
             .thenReturn(URI.create("http://xwiki/oidc/authenticator/callback"));
         when(this.manager.createEndPointURI(BackChannelLogoutOIDCEndpoint.HINT))
             .thenReturn(URI.create("http://xwiki/oidc/authenticator/backchannel_logout"));
+    }
+
+    @Test
+    void getClientIDRegisteredThroughDiscoveryEndpoint() throws Exception
+    {
+        JSONObject registration = new JSONObject();
+        registration.put("client_id", "registeredclientid");
+        prepareClientRegistration(okJson(registration.toString()));
 
         assertEquals("registeredclientid", this.configuration.getClientProvider().getClientID().getValue());
         assertEquals("registeredclientid", this.configuration.getClientID().getValue());
@@ -1171,5 +1178,31 @@ class OIDCClientConfigurationTest
 
         // A configured client id makes the registration useless
         assertNull(this.configuration.getConfiguredClientID());
+    }
+
+    private void assertRegistrationFailure(ResponseDefinitionBuilder response, String expectedReason) throws Exception
+    {
+        prepareClientRegistration(response);
+
+        GeneralException exception =
+            assertThrows(GeneralException.class, () -> this.configuration.getClientProvider());
+        assertEquals("Failed to register the client on [" + this.providerURL + "/register]: " + expectedReason,
+            exception.getMessage());
+    }
+
+    @Test
+    void getClientProviderWhenRegistrationIsRejectedWithStandardError() throws Exception
+    {
+        assertRegistrationFailure(
+            aResponse().withStatus(400).withHeader("Content-Type", "application/json")
+                .withBody("{\"error\":\"invalid_redirect_uri\",\"error_description\":\"The host is not allowed\"}"),
+            "[invalid_redirect_uri] The host is not allowed (HTTP status [400 Bad Request])");
+    }
+
+    @Test
+    void getClientProviderWhenRegistrationIsRejectedWithoutStandardError() throws Exception
+    {
+        assertRegistrationFailure(aResponse().withStatus(502).withBody("Proxy error"),
+            "Proxy error (HTTP status [502 Bad Gateway])");
     }
 }
