@@ -19,21 +19,31 @@
  */
 package org.xwiki.contrib.oidc.auth.internal;
 
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.util.Date;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
+import org.xwiki.contrib.oidc.provider.internal.OIDCProviderException;
 
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.PlainJWT;
 import com.nimbusds.oauth2.sdk.AccessTokenResponse;
+import com.nimbusds.oauth2.sdk.RefreshTokenGrant;
+import com.nimbusds.oauth2.sdk.TokenRequest;
+import com.nimbusds.oauth2.sdk.id.ClientID;
 import com.nimbusds.oauth2.sdk.token.BearerAccessToken;
 import com.nimbusds.oauth2.sdk.token.RefreshToken;
 import com.nimbusds.oauth2.sdk.token.Tokens;
+import com.sun.net.httpserver.HttpServer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -138,5 +148,55 @@ class OIDCTokenRequestHelperTest
 
         OIDCTokenRequestHelper.logRefreshTokenExpiration(response(null, Map.of()), logger);
         verify(logger).debug("The token response does not contain a refresh token");
+    }
+
+    private static void assertTokenRequestFailure(int status, String contentType, String body, String expectedMessage)
+        throws Exception
+    {
+        HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        server.createContext("/token", exchange -> {
+            byte[] content = body.getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", contentType);
+            exchange.sendResponseHeaders(status, content.length);
+            exchange.getResponseBody().write(content);
+            exchange.close();
+        });
+        server.start();
+        try {
+            URI uri = new URI("http", null, server.getAddress().getAddress().getHostAddress(),
+                server.getAddress().getPort(), "/token", null, null);
+            TokenRequest request = new TokenRequest(uri, new ClientID("client"),
+                new RefreshTokenGrant(new RefreshToken("refresh")), null);
+
+            OIDCProviderException exception = assertThrows(OIDCProviderException.class,
+                () -> OIDCTokenRequestHelper.requestTokenHTTP(request, null));
+            assertEquals(expectedMessage, exception.getMessage());
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void requestTokenHTTPWhenRejectedWithOAuth2Error() throws Exception
+    {
+        assertTokenRequestFailure(401, "application/json",
+            "{\"error\":\"invalid_client\",\"error_description\":\"The client secret is expired.\","
+                + "\"error_uri\":\"https://provider/error?code=42\"}",
+            "Failed to get access token: [invalid_client] The client secret is expired. "
+                + "(https://provider/error?code=42) (HTTP status [401 Unauthorized])");
+    }
+
+    @Test
+    void requestTokenHTTPWhenRejectedWithOnlyAnErrorCode() throws Exception
+    {
+        assertTokenRequestFailure(401, "application/json", "{\"error\":\"invalid_client\"}",
+            "Failed to get access token: [invalid_client] (HTTP status [401 Unauthorized])");
+    }
+
+    @Test
+    void requestTokenHTTPWhenRejectedWithoutOAuth2Error() throws Exception
+    {
+        assertTokenRequestFailure(502, "text/plain", "Proxy error",
+            "Failed to get access token: Proxy error (HTTP status [502 Bad Gateway])");
     }
 }

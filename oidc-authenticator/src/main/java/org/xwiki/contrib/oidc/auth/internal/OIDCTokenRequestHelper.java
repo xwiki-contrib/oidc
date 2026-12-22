@@ -32,7 +32,6 @@ import org.xwiki.contrib.oidc.provider.internal.OIDCProviderException;
 import com.nimbusds.jwt.JWTParser;
 import com.nimbusds.oauth2.sdk.AccessTokenResponse;
 import com.nimbusds.oauth2.sdk.GeneralException;
-import com.nimbusds.oauth2.sdk.TokenErrorResponse;
 import com.nimbusds.oauth2.sdk.TokenRequest;
 import com.nimbusds.oauth2.sdk.auth.ClientAuthentication;
 import com.nimbusds.oauth2.sdk.auth.ClientAuthenticationMethod;
@@ -123,17 +122,7 @@ public final class OIDCTokenRequestHelper
         LOGGER.debug("OIDC Token response status [{}]", httpResponse.getStatusCode());
 
         if (httpResponse.getStatusCode() != HTTPResponse.SC_OK) {
-            TokenErrorResponse error = TokenErrorResponse.parse(httpResponse);
-
-            LOGGER.debug("Failed to get access token ([{}])",
-                error.getErrorObject() != null ? error.getErrorObject() : httpResponse.getStatusCode());
-
-            if (error.getErrorObject() != null) {
-                throw new OIDCProviderException("Failed to get access token", error.getErrorObject());
-            } else {
-                throw new OIDCProviderException(String.format("Failed to get access token (%s) : [%s]",
-                    httpResponse.getStatusCode(), httpResponse.getBody()));
-            }
+            throw new OIDCProviderException("Failed to get access token", httpResponse);
         }
 
         return OIDCTokenResponse.parse(httpResponse);
