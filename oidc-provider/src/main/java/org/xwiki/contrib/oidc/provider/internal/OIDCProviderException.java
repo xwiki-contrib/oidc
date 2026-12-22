@@ -19,7 +19,9 @@
  */
 package org.xwiki.contrib.oidc.provider.internal;
 
-import com.nimbusds.oauth2.sdk.ErrorObject;
+import org.xwiki.contrib.oidc.provider.internal.util.OIDCErrors;
+
+import com.nimbusds.oauth2.sdk.http.HTTPResponse;
 
 /**
  * OpenID Connect related error.
@@ -33,8 +35,6 @@ public class OIDCProviderException extends Exception
      */
     private static final long serialVersionUID = 1L;
 
-    private final ErrorObject error;
-
     /**
      * Constructs a new exception with the specified detail message. The cause is not initialized, and may subsequently
      * be initialized by a call to {@link #initCause(Throwable)}.
@@ -43,21 +43,20 @@ public class OIDCProviderException extends Exception
      */
     public OIDCProviderException(String message)
     {
-        this(message, (ErrorObject) null);
+        super(message);
     }
 
     /**
      * Constructs a new exception with the specified detail message. The cause is not initialized, and may subsequently
      * be initialized by a call to {@link #initCause(Throwable)}.
      *
-     * @param message the detail message (which is saved for later retrieval by the {@link #getMessage()} method)
-     * @param error error object, used to encapsulate OAuth 2.0 and other errors.
+     * @param message the detail message, completed with the description of the error
+     * @param httpResponse the received error response
+     * @since 2.33.0
      */
-    public OIDCProviderException(String message, ErrorObject error)
+    public OIDCProviderException(String message, HTTPResponse httpResponse)
     {
-        super(error != null ? message + ": " + error.toString() : message);
-
-        this.error = error;
+        super(message + ": " + OIDCErrors.describe(httpResponse));
     }
 
     /**
@@ -70,15 +69,5 @@ public class OIDCProviderException extends Exception
     public OIDCProviderException(String message, Throwable cause)
     {
         super(message, cause);
-
-        this.error = null;
-    }
-
-    /**
-     * @return error object, used to encapsulate OAuth 2.0 and other errors.
-     */
-    public ErrorObject getError()
-    {
-        return this.error;
     }
 }
