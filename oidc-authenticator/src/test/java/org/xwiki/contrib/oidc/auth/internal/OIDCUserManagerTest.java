@@ -1248,6 +1248,53 @@ class OIDCUserManagerTest
             "Failed to refresh the access token: Proxy error (HTTP status [502 Bad Gateway])");
     }
 
+    private void assertUserInfoFailure(int status, String authenticate, String body, String expectedMessage)
+        throws Exception
+    {
+        HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        server.createContext("/userinfo", exchange -> {
+            byte[] content = body.getBytes(StandardCharsets.UTF_8);
+            if (authenticate != null) {
+                exchange.getResponseHeaders().add("WWW-Authenticate", authenticate);
+            }
+            exchange.getResponseHeaders().add("Content-Type", "text/plain");
+            exchange.sendResponseHeaders(status, content.length);
+            exchange.getResponseBody().write(content);
+            exchange.close();
+        });
+        server.start();
+        try {
+            this.oldcore.getConfigurationSource().setProperty(OIDCClientConfiguration.PROP_ENDPOINT_USERINFO,
+                "http://" + server.getAddress().getAddress().getHostAddress() + ':' + server.getAddress().getPort()
+                    + "/userinfo");
+            this.configuration.setAccessToken(new BearerAccessToken("accesstoken"), null);
+
+            OIDCProviderException exception =
+                assertThrows(OIDCProviderException.class, () -> this.manager.getUserInfo());
+            assertEquals(expectedMessage, exception.getMessage());
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void getUserInfoWhenRejectedWithOAuth2Error() throws Exception
+    {
+        assertUserInfoFailure(403,
+            "Bearer error=\"insufficient_scope\", error_description=\"The openid scope is missing\"", "Forbidden body",
+            "Failed to get user info: [insufficient_scope] The openid scope is missing "
+                + "(HTTP status [403 Forbidden])");
+    }
+
+    @Test
+    void getUserInfoWhenRejectedWithoutOAuth2Error() throws Exception
+    {
+        assertUserInfoFailure(502, null, "Proxy error",
+            "Failed to get user info: Proxy error (HTTP status [502 Bad Gateway])");
+        assertUserInfoFailure(401, "Bearer", "Unauthorized body",
+            "Failed to get user info: Unauthorized body (HTTP status [401 Unauthorized])");
+    }
+
     @Test
     void getUserInfoRefreshesExpiredTokenWithoutNewRefreshToken() throws Exception
     {

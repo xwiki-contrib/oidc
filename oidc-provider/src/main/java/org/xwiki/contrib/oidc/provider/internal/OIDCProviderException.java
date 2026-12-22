@@ -19,7 +19,10 @@
  */
 package org.xwiki.contrib.oidc.provider.internal;
 
+import org.xwiki.contrib.oidc.provider.internal.util.OIDCErrors;
+
 import com.nimbusds.oauth2.sdk.ErrorObject;
+import com.nimbusds.oauth2.sdk.http.HTTPResponse;
 
 /**
  * OpenID Connect related error.
@@ -43,19 +46,23 @@ public class OIDCProviderException extends Exception
      */
     public OIDCProviderException(String message)
     {
-        this(message, (ErrorObject) null);
+        super(message);
+
+        this.error = null;
     }
 
     /**
      * Constructs a new exception with the specified detail message. The cause is not initialized, and may subsequently
      * be initialized by a call to {@link #initCause(Throwable)}.
      *
-     * @param message the detail message (which is saved for later retrieval by the {@link #getMessage()} method)
-     * @param error error object, used to encapsulate OAuth 2.0 and other errors.
+     * @param message the detail message, completed with the description of the error
+     * @param httpResponse the error response sent by the provider
+     * @param error the error parsed from the response, {@code null} if it does not contain any
+     * @since 2.33.0
      */
-    public OIDCProviderException(String message, ErrorObject error)
+    public OIDCProviderException(String message, HTTPResponse httpResponse, ErrorObject error)
     {
-        super(error != null ? message + ": " + error.toString() : message);
+        super(message + ": " + OIDCErrors.describe(httpResponse, error));
 
         this.error = error;
     }

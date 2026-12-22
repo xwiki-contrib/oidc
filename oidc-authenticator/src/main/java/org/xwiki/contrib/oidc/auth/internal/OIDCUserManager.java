@@ -49,10 +49,8 @@ import javax.script.ScriptContext;
 import javax.servlet.http.HttpSession;
 
 import com.nimbusds.oauth2.sdk.AccessTokenResponse;
-import com.nimbusds.oauth2.sdk.ErrorObject;
 import com.nimbusds.oauth2.sdk.RefreshTokenGrant;
 import com.nimbusds.oauth2.sdk.Scope;
-import com.nimbusds.oauth2.sdk.TokenErrorResponse;
 import com.nimbusds.oauth2.sdk.TokenRequest;
 import com.nimbusds.oauth2.sdk.TokenResponse;
 import com.nimbusds.oauth2.sdk.auth.ClientAuthentication;
@@ -85,6 +83,7 @@ import org.xwiki.contrib.oidc.event.OIDCUserEventData;
 import org.xwiki.contrib.oidc.event.OIDCUserUpdated;
 import org.xwiki.contrib.oidc.event.OIDCUserUpdating;
 import org.xwiki.contrib.oidc.provider.internal.OIDCProviderException;
+import org.xwiki.contrib.oidc.provider.internal.util.OIDCErrors;
 import org.xwiki.contrib.oidc.provider.internal.OIDCManager;
 import org.xwiki.model.reference.DocumentReference;
 import org.xwiki.model.reference.SpaceReference;
@@ -300,46 +299,9 @@ public class OIDCUserManager
             updateIdToken(httpResponse);
         } else {
             throw new InvalidAccessTokenException(
-                "Failed to refresh the access token: " + getTokenErrorReason(httpResponse));
+                "Failed to refresh the access token: "
+                + OIDCErrors.describe(httpResponse, OIDCTokenRequestHelper.getTokenError(httpResponse)));
         }
-    }
-
-    /**
-     * Describe why the token endpoint rejected a request, from the OAuth2 error it sent (see
-     * <a href="https://datatracker.ietf.org/doc/html/rfc6749#section-5.2">RFC 6749 section 5.2</a>), for example
-     * {@code [invalid_grant] Token is not active (HTTP status [400 Bad Request])} for an expired refresh token.
-     */
-    private String getTokenErrorReason(HTTPResponse httpResponse)
-    {
-        StringBuilder reason = new StringBuilder();
-
-        ErrorObject error;
-        try {
-            error = TokenErrorResponse.parse(httpResponse).getErrorObject();
-        } catch (com.nimbusds.oauth2.sdk.ParseException e) {
-            error = null;
-        }
-        if (error != null && error.getCode() != null) {
-            reason.append('[').append(error.getCode()).append(']');
-            if (error.getDescription() != null) {
-                reason.append(' ').append(error.getDescription());
-            }
-            if (error.getURI() != null) {
-                reason.append(" (").append(error.getURI()).append(')');
-            }
-        } else {
-            // Not a standard OAuth2 error response, the body is the only available indication
-            String body = StringUtils.abbreviate(StringUtils.normalizeSpace(httpResponse.getBody()), 500);
-            reason.append(StringUtils.defaultIfBlank(body, "no error indicated by the provider"));
-        }
-
-        reason.append(" (HTTP status [").append(httpResponse.getStatusCode());
-        if (StringUtils.isNotBlank(httpResponse.getStatusMessage())) {
-            reason.append(' ').append(httpResponse.getStatusMessage());
-        }
-        reason.append("])");
-
-        return reason.toString();
     }
 
     /**
@@ -413,8 +375,7 @@ public class OIDCUserManager
                     return getUserInfo(false);
                 }
             }
-            UserInfoErrorResponse error = (UserInfoErrorResponse) userinfoResponse;
-            throw new OIDCProviderException("Failed to get user info", error.getErrorObject());
+            throw new OIDCProviderException("Failed to get user info", httpResponse, errorResponse.getErrorObject());
         }
 
         // Restart user information expiration counter
