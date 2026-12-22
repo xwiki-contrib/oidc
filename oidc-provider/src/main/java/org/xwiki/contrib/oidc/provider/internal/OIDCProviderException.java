@@ -56,7 +56,7 @@ public class OIDCProviderException extends Exception
      * be initialized by a call to {@link #initCause(Throwable)}.
      *
      * @param message the detail message, completed with the description of the error
-     * @param httpResponse the error response sent by the provider
+     * @param httpResponse the received error response
      * @param error the error parsed from the response, {@code null} if it does not contain any
      * @since 2.33.0
      */
