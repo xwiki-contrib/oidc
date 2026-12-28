@@ -20,6 +20,7 @@
 package org.xwiki.contrib.oidc.internal;
 
 import java.io.IOException;
+import java.io.Serializable;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.List;
@@ -39,6 +40,7 @@ import org.xwiki.contrib.oidc.OAuth2Token;
 import org.xwiki.contrib.oidc.OAuth2TokenStore;
 import org.xwiki.contrib.oidc.auth.internal.endpoint.CallbackOIDCEndpoint;
 import org.xwiki.contrib.oidc.auth.store.OIDCClientConfiguration;
+import org.xwiki.contrib.oidc.auth.store.OIDCClientConfiguration.TokenStorageScope;
 import org.xwiki.contrib.oidc.provider.internal.OIDCManager;
 import org.xwiki.job.DefaultRequest;
 import org.xwiki.job.Job;
@@ -65,6 +67,8 @@ import static org.xwiki.contrib.oidc.auth.internal.OIDCClientConfiguration.PROP_
 @Singleton
 public class DefaultOAuth2ClientManager implements OAuth2ClientManager
 {
+    private static final String CONTEXT_USER = "user";
+
     @Inject
     private OIDCManager oidcManager;
 
@@ -163,7 +167,13 @@ public class DefaultOAuth2ClientManager implements OAuth2ClientManager
             request.setProperty(OAuth2TokenRenewalJob.TOKEN_PROPERTY, token);
 
             try {
-                request.setContext(this.contextStoreManager.save(List.of("user")));
+                Map<String, Serializable> context = this.contextStoreManager.save(List.of(CONTEXT_USER));
+                if (token.getConfiguration().getTokenStorageScope() == TokenStorageScope.USER) {
+                    // The store finds a user token through the current user, which is not set yet when the renewal is
+                    // triggered by the authentication, so always run the job as the owner of the token
+                    context.put(CONTEXT_USER, token.getReference().getDocumentReference());
+                }
+                request.setContext(context);
 
                 return executor.execute(OAuth2TokenRenewalJob.JOB_TYPE, request);
             } catch (Exception e) {

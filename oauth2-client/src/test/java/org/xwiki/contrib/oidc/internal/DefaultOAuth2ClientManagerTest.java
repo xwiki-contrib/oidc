@@ -19,7 +19,9 @@
  */
 package org.xwiki.contrib.oidc.internal;
 
+import java.io.Serializable;
 import java.net.URI;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -36,16 +38,23 @@ import org.xwiki.context.concurrent.ContextStoreManager;
 import org.xwiki.contrib.oidc.OAuth2TokenStore;
 import org.xwiki.contrib.oidc.auth.internal.OIDCClientConfiguration;
 import org.xwiki.contrib.oidc.auth.internal.session.ClientProviders;
+import org.xwiki.contrib.oidc.auth.store.OIDCClientConfiguration.TokenStorageScope;
 import org.xwiki.contrib.oidc.auth.store.OIDCClientConfigurationStore;
 import org.xwiki.contrib.oidc.auth.store.OIDCClientsConfigurationStore;
 import org.xwiki.contrib.oidc.provider.internal.OIDCManager;
 import org.xwiki.instance.InstanceIdManager;
+import org.xwiki.job.DefaultRequest;
 import org.xwiki.job.JobExecutor;
+import org.xwiki.model.reference.DocumentReference;
+import org.xwiki.model.reference.ObjectReference;
 import org.xwiki.properties.ConverterManager;
 import org.xwiki.test.annotation.ComponentList;
 import org.xwiki.test.junit5.mockito.InjectMockComponents;
 import org.xwiki.test.junit5.mockito.MockComponent;
 
+import com.nimbusds.oauth2.sdk.Scope;
+import com.nimbusds.oauth2.sdk.token.BearerAccessToken;
+import com.nimbusds.oauth2.sdk.token.RefreshToken;
 import com.nimbusds.oauth2.sdk.util.URLUtils;
 import com.xpn.xwiki.test.MockitoOldcore;
 import com.xpn.xwiki.test.junit5.mockito.InjectMockitoOldcore;
@@ -91,6 +100,13 @@ class DefaultOAuth2ClientManagerTest
     private static final URI CALLBACK_URI = URI.create("http://xwiki/oidc/authenticator/callback");
 
     private static final URI REDIRECT_URI = URI.create("http://xwiki/afterauthorization");
+
+    private static final DocumentReference ALICE = new DocumentReference("xwiki", "XWiki", "Alice");
+
+    private static final DocumentReference BOB = new DocumentReference("xwiki", "XWiki", "Bob");
+
+    private static final DocumentReference PREFERENCES =
+        new DocumentReference("xwiki", "XWiki", "XWikiPreferences");
 
     @MockComponent
     private Container container;
@@ -195,5 +211,49 @@ class DefaultOAuth2ClientManagerTest
         assertEquals(false, authorization.get(OIDCClientConfiguration.PROP_IS_USED_FOR_AUTHENTICATION));
         assertEquals(REDIRECT_URI, authorization.get(OIDCClientConfiguration.PROP_INITIAL_REQUEST));
         assertNull(authorization.get(OIDCClientConfiguration.PROP_SESSION_ACCESSTOKEN));
+    }
+
+    /**
+     * The renewal triggered by the authentication happens before the user is set in the context.
+     */
+    @Test
+    void renewUserTokenWithoutCurrentUser() throws Exception
+    {
+        assertEquals(ALICE, renewAndGetJobUser(TokenStorageScope.USER, ALICE, null));
+    }
+
+    @Test
+    void renewUserTokenOfAnotherUser() throws Exception
+    {
+        assertEquals(ALICE, renewAndGetJobUser(TokenStorageScope.USER, ALICE, BOB));
+    }
+
+    @Test
+    void renewWikiTokenKeepsCurrentUser() throws Exception
+    {
+        assertEquals(BOB, renewAndGetJobUser(TokenStorageScope.WIKI, PREFERENCES, BOB));
+    }
+
+    private Serializable renewAndGetJobUser(TokenStorageScope scope, DocumentReference tokenDocument,
+        DocumentReference currentUser) throws Exception
+    {
+        org.xwiki.contrib.oidc.auth.store.OIDCClientConfiguration oauth2Configuration =
+            mock(org.xwiki.contrib.oidc.auth.store.OIDCClientConfiguration.class);
+        when(oauth2Configuration.getConfigurationName()).thenReturn(OAUTH2_CONFIGURATION);
+        when(oauth2Configuration.getTokenStorageScope()).thenReturn(scope);
+        NimbusOAuth2Token token = new NimbusOAuth2Token(oauth2Configuration,
+            new ObjectReference(NimbusOAuth2Token.CLASS_FULLNAME + "[0]", tokenDocument),
+            new BearerAccessToken("expiredaccesstoken", 0, new Scope()), new RefreshToken("refreshtoken"));
+
+        Map<String, Serializable> context = new HashMap<>();
+        context.put("user", currentUser);
+        when(this.contextStoreManager.save(List.of("user"))).thenReturn(context);
+
+        this.manager.renew(token, false);
+
+        ArgumentCaptor<DefaultRequest> request = ArgumentCaptor.forClass(DefaultRequest.class);
+        verify(this.jobExecutor).execute(eq(OAuth2TokenRenewalJob.JOB_TYPE), request.capture());
+
+        return request.getValue().getContext().get("user");
     }
 }
